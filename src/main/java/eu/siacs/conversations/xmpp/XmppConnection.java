@@ -214,6 +214,7 @@ public class XmppConnection implements Runnable {
     private LoginInfo loginInfo;
     private HashedToken.Mechanism hashTokenRequest;
     private HttpUrl redirectionUrl = null;
+    private String lastRegistrationErrorMessage = null;
     private String verifiedHostname = null;
     private Resolver.Result currentResolverResult;
     private Resolver.Result seeOtherHostResolverResult;
@@ -1914,6 +1915,7 @@ public class XmppConnection implements Runnable {
     }
 
     private void register() {
+        this.lastRegistrationErrorMessage = null;
         final String preAuthToken =
                 Strings.emptyToNull(account.getKey(Account.KEY_PRE_AUTH_REGISTRATION_TOKEN));
         final ListenableFuture<RegistrationManager.Registration> registrationFuture;
@@ -1952,8 +1954,16 @@ public class XmppConnection implements Runnable {
                     @Override
                     public void onFailure(@NonNull Throwable t) {
                         if (t instanceof TimeoutException) {
+                            Log.w(
+                                    Config.LOGTAG,
+                                    account.getJid().asBareJid() + ": getRegistration timed out",
+                                    t);
                             return;
                         }
+                        Log.e(
+                                Config.LOGTAG,
+                                account.getJid().asBareJid() + ": getRegistration failed",
+                                t);
                         if (t instanceof RegistrationManager.InvalidTokenException) {
                             changeStateTerminal(Account.State.REGISTRATION_INVALID_TOKEN);
                         } else {
@@ -1987,11 +1997,21 @@ public class XmppConnection implements Runnable {
                     @Override
                     public void onFailure(@NonNull Throwable t) {
                         if (t instanceof TimeoutException) {
+                            Log.w(
+                                    Config.LOGTAG,
+                                    account.getJid().asBareJid() + ": registration timed out",
+                                    t);
                             return;
                         }
+                        Log.e(
+                                Config.LOGTAG,
+                                account.getJid().asBareJid() + ": registration failed",
+                                t);
                         if (t
                                 instanceof
                                 RegistrationManager.RegistrationFailedException exception) {
+                            XmppConnection.this.lastRegistrationErrorMessage =
+                                    exception.getErrorText();
                             changeStateTerminal(exception.asAccountState());
                         } else {
                             changeStateTerminal(Account.State.REGISTRATION_FAILED);
@@ -2008,6 +2028,10 @@ public class XmppConnection implements Runnable {
 
     public HttpUrl getRedirectionUrl() {
         return this.redirectionUrl;
+    }
+
+    public String getLastRegistrationErrorMessage() {
+        return this.lastRegistrationErrorMessage;
     }
 
     public void resetEverything() {

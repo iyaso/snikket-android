@@ -10,7 +10,6 @@ import eu.siacs.conversations.data.CaptchaChallenge
 import eu.siacs.conversations.data.XmppServiceConnector
 import eu.siacs.conversations.entities.Account
 import eu.siacs.conversations.http.HttpConnectionManager
-import eu.siacs.conversations.utils.CryptoHelper
 import eu.siacs.conversations.xmpp.Jid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -275,6 +274,11 @@ class OnboardingViewModel : ViewModel() {
         _uiState.update { it.copy(password = value, errorMessage = null) }
     }
 
+    fun resetAfterCompletion() {
+        cancelPendingAttempt()
+        _uiState.value = OnboardingUiState()
+    }
+
     fun onAutoGeneratePasswordChanged(enabled: Boolean) {
         _uiState.update { it.copy(autoGeneratePassword = enabled, errorMessage = null) }
     }
@@ -346,7 +350,6 @@ class OnboardingViewModel : ViewModel() {
 
         val isSignUp = state.authMode == AuthMode.SIGN_UP
         val passwordToUse = when {
-            isSignUp && state.autoGeneratePassword -> CryptoHelper.pronounceable()
             state.password.isEmpty() -> {
                 _uiState.update { it.copy(errorMessage = "Please enter a password.") }
                 return
@@ -462,7 +465,9 @@ class OnboardingViewModel : ViewModel() {
                 }
             }
             status.isError -> {
-                val friendly = ServerInputParser.friendlyErrorMessage(
+                val serverDetail = account.xmppConnection?.lastRegistrationErrorMessage
+                    ?.takeIf { it.isNotBlank() }
+                val friendly = serverDetail ?: ServerInputParser.friendlyErrorMessage(
                     state = status,
                     isSignUp = state.authMode == AuthMode.SIGN_UP,
                 )

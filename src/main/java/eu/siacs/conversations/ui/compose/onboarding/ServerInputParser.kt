@@ -218,7 +218,7 @@ object ServerInputParser {
         Account.State.REGISTRATION_INVALID_TOKEN ->
             "That invite code is invalid or has already been used. Ask for a fresh invite link."
         Account.State.REGISTRATION_PASSWORD_TOO_WEAK ->
-            "Please choose a stronger password with at least 8 characters."
+            "Please choose a stronger password (at least 6 characters, not containing your username)."
         Account.State.REGISTRATION_PLEASE_WAIT ->
             "Too many attempts right now. Wait a moment and try again."
         Account.State.REGISTRATION_WEB ->

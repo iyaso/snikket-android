@@ -296,15 +296,26 @@ public class RegistrationManager extends AbstractManager {
             super(response);
         }
 
+        public String getErrorText() {
+            final var error = getError();
+            if (error == null) {
+                return null;
+            }
+            final var text = error.getTextAsString();
+            return (text == null || text.isBlank()) ? null : text.trim();
+        }
+
         public Account.State asAccountState() {
             final var error = getError();
             final var condition = error == null ? null : error.getCondition();
+            final var text = getErrorText();
             if (condition instanceof Condition.Conflict) {
                 return Account.State.REGISTRATION_CONFLICT;
             } else if (condition instanceof Condition.ResourceConstraint) {
                 return Account.State.REGISTRATION_PLEASE_WAIT;
             } else if (condition instanceof Condition.NotAcceptable
-                    && PASSWORD_TOO_WEAK_MESSAGES.contains(error.getTextAsString())) {
+                    && (PASSWORD_TOO_WEAK_MESSAGES.contains(text)
+                            || (text != null && text.toLowerCase(java.util.Locale.ROOT).contains("password")))) {
                 return Account.State.REGISTRATION_PASSWORD_TOO_WEAK;
             } else {
                 return Account.State.REGISTRATION_FAILED;
