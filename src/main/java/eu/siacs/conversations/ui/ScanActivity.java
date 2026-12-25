@@ -22,6 +22,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.SurfaceTexture;
@@ -42,8 +43,14 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.Toast;
 
+import androidx.activity.ComponentActivity;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
+import androidx.compose.ui.platform.ComposeView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import eu.siacs.conversations.ui.compose.scan.ScanOverlayActions;
+import eu.siacs.conversations.ui.compose.scan.ScanOverlayHost;
 
 import com.google.zxing.BinaryBitmap;
 import com.google.zxing.DecodeHintType;
@@ -67,7 +74,7 @@ import eu.siacs.conversations.ui.widget.ScannerView;
  * @author Andreas Schildbach
  */
 @SuppressWarnings("deprecation")
-public final class ScanActivity extends Activity implements SurfaceTextureListener, ActivityCompat.OnRequestPermissionsResultCallback {
+public final class ScanActivity extends ComponentActivity implements SurfaceTextureListener {
 	public static final String INTENT_EXTRA_RESULT = "result";
 
 	public static final int REQUEST_SCAN_QR_CODE = 0x0987;
@@ -165,6 +172,10 @@ public final class ScanActivity extends Activity implements SurfaceTextureListen
 
 	@Override
 	public void onCreate(final Bundle savedInstanceState) {
+		EdgeToEdge.enable(
+				this,
+				SystemBarStyle.dark(Color.TRANSPARENT),
+				SystemBarStyle.dark(Color.TRANSPARENT));
 		super.onCreate(savedInstanceState);
 
 		vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
@@ -177,6 +188,25 @@ public final class ScanActivity extends Activity implements SurfaceTextureListen
 		cameraThread = new HandlerThread("cameraThread", Process.THREAD_PRIORITY_BACKGROUND);
 		cameraThread.start();
 		cameraHandler = new Handler(cameraThread.getLooper());
+
+		final ComposeView overlay = findViewById(R.id.scan_compose_overlay);
+		if (overlay != null) {
+			ScanOverlayHost.attach(
+					overlay,
+					new ScanOverlayActions() {
+						@Override
+						public void onClose() {
+							cancelScan();
+						}
+
+						@Override
+						public void onToggleTorch(boolean enabled) {
+							if (cameraHandler != null) {
+								cameraHandler.post(() -> cameraManager.setTorch(enabled));
+							}
+						}
+					});
+		}
 	}
 
 	@Override
@@ -234,11 +264,17 @@ public final class ScanActivity extends Activity implements SurfaceTextureListen
 		getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
 	}
 
+	private void cancelScan() {
+		scannerView.setVisibility(View.GONE);
+		setResult(RESULT_CANCELED);
+		postFinish();
+	}
+
 	@Override
 	public void onBackPressed() {
 		scannerView.setVisibility(View.GONE);
 		setResult(RESULT_CANCELED);
-		postFinish();
+		super.onBackPressed();
 	}
 
 	@Override

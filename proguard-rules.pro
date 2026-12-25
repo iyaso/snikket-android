@@ -1,9 +1,9 @@
 -dontobfuscate
 
--keep class eu.siacs.conversations.**
--keep class im.conversations.**
+-keep class eu.siacs.conversations.** { <init>(...); }
+-keep class im.conversations.** { <init>(...); }
 
--keep class org.whispersystems.**
+-keep class org.whispersystems.** { <init>(...); }
 
 -keep class com.kyleduo.switchbutton.Configuration
 
@@ -17,6 +17,7 @@
 -keep class net.fellbaum.jemoji.** { *; }
 -keeppackagenames net.fellbaum.jemoji.**
 -keepdirectories jemoji
+-keep class tools.jackson.** { *; }
 
 -dontwarn javax.mail.internet.MimeMessage
 -dontwarn javax.mail.internet.MimeBodyPart
@@ -30,6 +31,7 @@
 -dontwarn com.google.firebase.analytics.connector.AnalyticsConnector
 -dontwarn java.lang.**
 -dontwarn javax.lang.**
+-dontwarn java.beans.**
 
 -dontwarn com.android.org.conscrypt.SSLParametersImpl
 -dontwarn org.apache.harmony.xnet.provider.jsse.SSLParametersImpl
@@ -93,3 +95,21 @@
 # R8 full mode strips generic signatures from return types if not kept.
 -if interface * { @retrofit2.http.* public *** *(...); }
 -keep,allowoptimization,allowshrinking,allowobfuscation class <3>
+
+# Keep Kotlin Serialization & Navigation 3 route serializers under R8 full mode
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.AnnotationsKt
+-keepclassmembers class kotlinx.serialization.json.** {
+    *** Companion;
+}
+-keepclasseswithmembers class kotlinx.serialization.json.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class eu.siacs.conversations.ui.compose.**$$serializer { *; }
+-keepclassmembers class eu.siacs.conversations.ui.compose.** {
+    *** Companion;
+}
+-keepclasseswithmembers class eu.siacs.conversations.ui.compose.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+

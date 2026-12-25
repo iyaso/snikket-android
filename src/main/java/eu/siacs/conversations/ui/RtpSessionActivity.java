@@ -11,6 +11,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.graphics.Outline;
 import android.opengl.GLException;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,14 +25,23 @@ import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.widget.Toast;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresApi;
 import androidx.annotation.StringRes;
 import androidx.databinding.DataBindingUtil;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import eu.siacs.conversations.ui.compose.SnikketMainActivity;
+import eu.siacs.conversations.ui.compose.call.CallOverlayActions;
+import eu.siacs.conversations.ui.compose.call.CallOverlayHost;
+import eu.siacs.conversations.ui.compose.call.CallUiState;
+import kotlinx.coroutines.flow.MutableStateFlow;
+import kotlinx.coroutines.flow.StateFlowKt;
 import com.google.common.base.Optional;
 import com.google.common.base.Preconditions;
 import com.google.common.base.Strings;
@@ -140,6 +152,13 @@ public class RtpSessionActivity extends XmppActivity
 
     private ActivityRtpSessionBinding binding;
     private PowerManager.WakeLock mProximityWakeLock;
+    private final MutableStateFlow<CallUiState> callUiState =
+            StateFlowKt.MutableStateFlow(new CallUiState());
+    private RtpEndUserState latestEndUserState = RtpEndUserState.CONNECTING;
+    private Set<Media> latestMedia = Collections.emptySet();
+    private String latestStatusText = "";
+    private String latestContactName = "";
+    private String latestContactHandle = "";
 
     private final Handler mHandler = new Handler();
     private final Runnable mTickExecutor =
@@ -180,6 +199,10 @@ public class RtpSessionActivity extends XmppActivity
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        EdgeToEdge.enable(
+                this,
+                SystemBarStyle.dark(Color.TRANSPARENT),
+                SystemBarStyle.dark(Color.TRANSPARENT));
         super.onCreate(savedInstanceState);
         getWindow()
                 .addFlags(
@@ -190,8 +213,19 @@ public class RtpSessionActivity extends XmppActivity
         this.binding = DataBindingUtil.setContentView(this, R.layout.activity_rtp_session);
         this.binding.remoteVideo.setOnClickListener(this::onVideoScreenClick);
         this.binding.localVideo.setOnClickListener(this::onVideoScreenClick);
+        final float localCornerRadius = 16f * getResources().getDisplayMetrics().density;
+        this.binding.localVideo.setOutlineProvider(
+                new ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, Outline outline) {
+                        outline.setRoundRect(
+                                0, 0, view.getWidth(), view.getHeight(), localCornerRadius);
+                    }
+                });
+        this.binding.localVideo.setClipToOutline(true);
+        CallOverlayHost.attach(
+                this.binding.composeCallOverlay, this.callUiState, createCallOverlayActions());
         setSupportActionBar(binding.toolbar);
-        Activities.setStatusAndNavigationBarColors(this, binding.getRoot());
 
         //TODO: remove this - for testing dialpad input
         //((DialpadView)findViewById(R.id.action_dialpad)).
@@ -296,7 +330,11 @@ public class RtpSessionActivity extends XmppActivity
         final Conversation conversation =
                 xmppConnectionService.findOrCreateConversation(
                         contact.getAccount(), contact.getAddress(), false, true);
-        switchToConversation(conversation);
+        final Intent intent = new Intent(this, SnikketMainActivity.class);
+        intent.setAction(ConversationsActivity.ACTION_VIEW_CONVERSATION);
+        intent.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversation.getUuid());
+        intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(intent);
     }
 
     private void toggleDialpadVisibility() {
@@ -619,6 +657,8 @@ public class RtpSessionActivity extends XmppActivity
     }
 
     private void setWith(final RtpEndUserState state, final Contact contact) {
+        this.latestContactName = contact.getDisplayName();
+        this.latestContactHandle = contact.getAddress().asBareJid().toString();
         binding.with.setText(contact.getDisplayName());
         if (Arrays.asList(RtpEndUserState.INCOMING_CALL, RtpEndUserState.ACCEPTING_CALL)
                 .contains(state)) {
@@ -627,6 +667,7 @@ public class RtpSessionActivity extends XmppActivity
         } else {
             binding.withJid.setVisibility(View.GONE);
         }
+        syncComposeCallState();
     }
 
     @Override
@@ -912,36 +953,86 @@ public class RtpSessionActivity extends XmppActivity
             final RtpEndUserState state,
             final Set<Media> media,
             final ContentAddition contentAddition) {
+        this.latestEndUserState = state;
+        if (!media.isEmpty()) {
+            this.latestMedia = media;
+        }
         switch (state) {
             case INCOMING_CALL -> {
                 Preconditions.checkArgument(!media.isEmpty(), "Media must not be empty");
                 if (media.contains(Media.VIDEO)) {
                     setTitle(R.string.rtp_state_incoming_video_call);
+                    this.latestStatusText = getString(R.string.rtp_state_incoming_video_call);
                 } else {
                     setTitle(R.string.rtp_state_incoming_call);
+                    this.latestStatusText = getString(R.string.rtp_state_incoming_call);
                 }
             }
             case INCOMING_CONTENT_ADD -> {
                 if (contentAddition != null && contentAddition.media().contains(Media.VIDEO)) {
                     setTitle(R.string.rtp_state_content_add_video);
+                    this.latestStatusText = getString(R.string.rtp_state_content_add_video);
                 } else {
                     setTitle(R.string.rtp_state_content_add);
+                    this.latestStatusText = getString(R.string.rtp_state_content_add);
                 }
             }
-            case CONNECTING -> setTitle(R.string.rtp_state_connecting);
-            case CONNECTED -> setTitle(R.string.rtp_state_connected);
-            case RECONNECTING -> setTitle(R.string.rtp_state_reconnecting);
-            case ACCEPTING_CALL -> setTitle(R.string.rtp_state_accepting_call);
-            case ENDING_CALL -> setTitle(R.string.rtp_state_ending_call);
-            case FINDING_DEVICE -> setTitle(R.string.rtp_state_finding_device);
-            case RINGING -> setTitle(R.string.rtp_state_ringing);
-            case DECLINED_OR_BUSY -> setTitle(R.string.rtp_state_declined_or_busy);
-            case CONTACT_OFFLINE -> setTitle(R.string.rtp_state_contact_offline);
-            case CONNECTIVITY_ERROR -> setTitle(R.string.rtp_state_connectivity_error);
-            case CONNECTIVITY_LOST_ERROR -> setTitle(R.string.rtp_state_connectivity_lost_error);
-            case RETRACTED -> setTitle(R.string.rtp_state_retracted);
-            case APPLICATION_ERROR -> setTitle(R.string.rtp_state_application_failure);
-            case SECURITY_ERROR -> setTitle(R.string.rtp_state_security_error);
+            case CONNECTING -> {
+                setTitle(R.string.rtp_state_connecting);
+                this.latestStatusText = getString(R.string.rtp_state_connecting);
+            }
+            case CONNECTED -> {
+                setTitle(R.string.rtp_state_connected);
+                this.latestStatusText = getString(R.string.rtp_state_connected);
+            }
+            case RECONNECTING -> {
+                setTitle(R.string.rtp_state_reconnecting);
+                this.latestStatusText = getString(R.string.rtp_state_reconnecting);
+            }
+            case ACCEPTING_CALL -> {
+                setTitle(R.string.rtp_state_accepting_call);
+                this.latestStatusText = getString(R.string.rtp_state_accepting_call);
+            }
+            case ENDING_CALL -> {
+                setTitle(R.string.rtp_state_ending_call);
+                this.latestStatusText = getString(R.string.rtp_state_ending_call);
+            }
+            case FINDING_DEVICE -> {
+                setTitle(R.string.rtp_state_finding_device);
+                this.latestStatusText = getString(R.string.rtp_state_finding_device);
+            }
+            case RINGING -> {
+                setTitle(R.string.rtp_state_ringing);
+                this.latestStatusText = getString(R.string.rtp_state_ringing);
+            }
+            case DECLINED_OR_BUSY -> {
+                setTitle(R.string.rtp_state_declined_or_busy);
+                this.latestStatusText = getString(R.string.rtp_state_declined_or_busy);
+            }
+            case CONTACT_OFFLINE -> {
+                setTitle(R.string.rtp_state_contact_offline);
+                this.latestStatusText = getString(R.string.rtp_state_contact_offline);
+            }
+            case CONNECTIVITY_ERROR -> {
+                setTitle(R.string.rtp_state_connectivity_error);
+                this.latestStatusText = getString(R.string.rtp_state_connectivity_error);
+            }
+            case CONNECTIVITY_LOST_ERROR -> {
+                setTitle(R.string.rtp_state_connectivity_lost_error);
+                this.latestStatusText = getString(R.string.rtp_state_connectivity_lost_error);
+            }
+            case RETRACTED -> {
+                setTitle(R.string.rtp_state_retracted);
+                this.latestStatusText = getString(R.string.rtp_state_retracted);
+            }
+            case APPLICATION_ERROR -> {
+                setTitle(R.string.rtp_state_application_failure);
+                this.latestStatusText = getString(R.string.rtp_state_application_failure);
+            }
+            case SECURITY_ERROR -> {
+                setTitle(R.string.rtp_state_security_error);
+                this.latestStatusText = getString(R.string.rtp_state_security_error);
+            }
             case ENDED ->
                     throw new IllegalStateException(
                             "Activity should have called finishAndReleaseWakeLock();");
@@ -949,6 +1040,7 @@ public class RtpSessionActivity extends XmppActivity
                     throw new IllegalStateException(
                             String.format("State %s has not been handled in UI", state));
         }
+        syncComposeCallState();
     }
 
     private void updateVerifiedShield(final boolean verified) {
@@ -1080,6 +1172,7 @@ public class RtpSessionActivity extends XmppActivity
             this.binding.acceptCall.setVisibility(View.INVISIBLE);
         }
         updateInCallButtonConfiguration(state, media);
+        syncComposeCallState();
     }
 
     private static void setVisibleAndShow(final FloatingActionButton button) {
@@ -1291,6 +1384,7 @@ public class RtpSessionActivity extends XmppActivity
                 this.rtpConnectionReference != null ? this.rtpConnectionReference.get() : null;
         if (connection == null || connection.getMedia().contains(Media.VIDEO)) {
             this.binding.duration.setVisibility(View.GONE);
+            syncComposeCallState();
             return;
         }
         if (connection.zeroDuration()) {
@@ -1300,6 +1394,7 @@ public class RtpSessionActivity extends XmppActivity
                     TimeFrameUtils.formatElapsedTime(connection.getCallDuration(), false));
             this.binding.duration.setVisibility(View.VISIBLE);
         }
+        syncComposeCallState();
     }
 
     private void resetVisibilityToggleExecutor() {
@@ -1318,10 +1413,12 @@ public class RtpSessionActivity extends XmppActivity
     }
 
     private void hideInCallButtons() {
+        this.buttonsHiddenAfterTimeout = true;
         binding.inCallActionLeft.hide();
         binding.endCall.hide();
         binding.inCallActionRight.hide();
         binding.inCallActionFarRight.hide();
+        syncComposeCallState();
     }
 
     private void showInCallButtons() {
@@ -1417,6 +1514,7 @@ public class RtpSessionActivity extends XmppActivity
             binding.remoteVideoWrapper.setVisibility(View.GONE);
             binding.pipLocalMicOffIndicator.setVisibility(View.GONE);
         }
+        syncComposeCallState();
     }
 
     private Optional<VideoTrack> getLocalVideoTrack() {
@@ -1497,7 +1595,7 @@ public class RtpSessionActivity extends XmppActivity
         final Jid with = Jid.of(intent.getStringExtra(EXTRA_WITH));
         final Conversation conversation =
                 xmppConnectionService.findOrCreateConversation(account, with, false, true);
-        final Intent launchIntent = new Intent(this, ConversationsActivity.class);
+        final Intent launchIntent = new Intent(this, SnikketMainActivity.class);
         launchIntent.setAction(ConversationsActivity.ACTION_VIEW_CONVERSATION);
         launchIntent.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversation.getUuid());
         launchIntent.setFlags(intent.getFlags() | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -1506,6 +1604,243 @@ public class RtpSessionActivity extends XmppActivity
                 ConversationsActivity.POST_ACTION_RECORD_VOICE);
         startActivity(launchIntent);
         finish();
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(
+            boolean isInPictureInPictureMode, @NonNull Configuration newConfig) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
+        syncComposeCallState();
+    }
+
+    private CallOverlayActions createCallOverlayActions() {
+        return new CallOverlayActions() {
+            @Override
+            public void onAcceptCall() {
+                requestPermissionsAndAcceptCall();
+            }
+
+            @Override
+            public void onRejectCall() {
+                try {
+                    rejectCall(null);
+                } catch (final IllegalStateException e) {
+                    finish();
+                }
+            }
+
+            @Override
+            public void onEndCall() {
+                try {
+                    endCall();
+                } catch (final IllegalStateException e) {
+                    finish();
+                }
+            }
+
+            @Override
+            public void onToggleMic() {
+                try {
+                    final boolean enabled = requireRtpConnection().isMicrophoneEnabled();
+                    setMicrophoneEnabled(!enabled);
+                    syncComposeCallState();
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onToggleSpeaker() {
+                try {
+                    final CallIntegration ci = requireCallIntegration();
+                    if (ci.getSelectedAudioDevice() == CallIntegration.AudioDevice.SPEAKER_PHONE) {
+                        switchToEarpiece(null);
+                    } else {
+                        switchToSpeaker(null);
+                    }
+                    syncComposeCallState();
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onToggleVideo() {
+                try {
+                    if (requireRtpConnection().isVideoEnabled()) {
+                        disableVideo(null);
+                    } else {
+                        enableVideo(null);
+                    }
+                    syncComposeCallState();
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onSwitchCamera() {
+                try {
+                    switchCamera(null);
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onUpgradeToVideo() {
+                requestPermissionAndSwitchToVideo();
+            }
+
+            @Override
+            public void onAcceptVideoUpgrade() {
+                try {
+                    acceptContentAdd(getPendingContentAddition());
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onRejectVideoUpgrade() {
+                try {
+                    rejectContentAdd(null);
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onRetryCall() {
+                try {
+                    retry(null);
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onOpenChat() {
+                try {
+                    switchToConversation();
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onExit() {
+                finish();
+            }
+
+            @Override
+            public void onSendDtmf(@NonNull String digit) {
+                try {
+                    requireRtpConnection().applyDtmfTone(digit);
+                } catch (final IllegalStateException ignored) {
+                }
+            }
+
+            @Override
+            public void onTapSurface() {
+                if (isInConnectedVideoCall()) {
+                    if (buttonsHiddenAfterTimeout) {
+                        resetVisibilityExecutorShowButtons();
+                    } else {
+                        hideInCallButtons();
+                    }
+                }
+            }
+        };
+    }
+
+    private void syncComposeCallState() {
+        final JingleRtpConnection connection =
+                this.rtpConnectionReference != null ? this.rtpConnectionReference.get() : null;
+        final RtpEndUserState state =
+                connection != null ? connection.getEndUserState() : this.latestEndUserState;
+        final Set<Media> media =
+                connection != null ? connection.getMedia() : this.latestMedia;
+        final boolean isVideoCall = media.contains(Media.VIDEO);
+        final boolean isConnected = STATES_CONSIDERED_CONNECTED.contains(state);
+        final boolean isEndCard = END_CARD.contains(state);
+        final boolean isIncomingCall = state == RtpEndUserState.INCOMING_CALL;
+        final boolean isIncomingVideoUpgrade = state == RtpEndUserState.INCOMING_CONTENT_ADD;
+        final boolean isRemoteVideoShowing =
+                connection != null
+                        && connection.getRemoteVideoTrack().isPresent()
+                        && state == RtpEndUserState.CONNECTED
+                        && !isEndCard;
+        final boolean isVideoEnabled = connection != null && connection.isVideoEnabled();
+        final boolean isCameraSwitchable = connection != null && connection.isCameraSwitchable();
+        final boolean isMicEnabled = connection == null || connection.isMicrophoneEnabled();
+
+        CallIntegration.AudioDevice selectedAudioDevice = CallIntegration.AudioDevice.EARPIECE;
+        boolean canSwitchAudio = true;
+        try {
+            final CallIntegration ci = requireCallIntegration();
+            selectedAudioDevice = ci.getSelectedAudioDevice();
+            canSwitchAudio = ci.getAudioDevices().size() >= 2;
+        } catch (final IllegalStateException ignored) {
+        }
+
+        String durationText = null;
+        if (connection != null && !connection.zeroDuration()) {
+            durationText = TimeFrameUtils.formatElapsedTime(connection.getCallDuration(), false);
+        }
+
+        final boolean isPulsing =
+                !isConnected
+                        && !isEndCard
+                        && state != RtpEndUserState.ENDING_CALL;
+        final boolean canRetry =
+                asList(
+                                RtpEndUserState.CONNECTIVITY_ERROR,
+                                RtpEndUserState.CONNECTIVITY_LOST_ERROR,
+                                RtpEndUserState.APPLICATION_ERROR,
+                                RtpEndUserState.RETRACTED,
+                                RtpEndUserState.SECURITY_ERROR,
+                                RtpEndUserState.DECLINED_OR_BUSY,
+                                RtpEndUserState.CONTACT_OFFLINE)
+                        .contains(state);
+
+        String displayName = this.latestContactName;
+        String handle = this.latestContactHandle;
+        if (displayName.isEmpty() && connection != null) {
+            try {
+                final Contact c = getWith();
+                displayName = c.getDisplayName();
+                handle = c.getAddress().asBareJid().toString();
+            } catch (final Exception ignored) {
+            }
+        }
+        if (displayName.isEmpty() && getIntent() != null) {
+            final String withExtra = getIntent().getStringExtra(EXTRA_WITH);
+            if (withExtra != null) {
+                displayName = withExtra.contains("@") ? withExtra.substring(0, withExtra.indexOf('@')) : withExtra;
+                handle = withExtra;
+            }
+        }
+
+        this.callUiState.setValue(
+                new CallUiState(
+                        displayName,
+                        handle,
+                        handle.isEmpty() ? displayName : handle,
+                        this.latestStatusText.isEmpty()
+                                ? getString(R.string.rtp_state_connecting)
+                                : this.latestStatusText,
+                        durationText,
+                        isPulsing,
+                        isVideoCall,
+                        isRemoteVideoShowing,
+                        isVideoEnabled,
+                        isCameraSwitchable,
+                        isMicEnabled,
+                        selectedAudioDevice,
+                        canSwitchAudio,
+                        isConnected,
+                        isIncomingCall,
+                        isIncomingVideoUpgrade,
+                        isEndCard,
+                        canRetry,
+                        isSwitchToConversationVisible(),
+                        isSwitchToVideoVisible(),
+                        isAudioOnlyConversation(),
+                        isPictureInPicture(),
+                        !this.buttonsHiddenAfterTimeout));
     }
 
     private Contact getWith() {
@@ -1642,6 +1977,7 @@ public class RtpSessionActivity extends XmppActivity
                         Config.LOGTAG,
                         "put proximity wake lock into proper state after device update");
                 putProximityWakeLockInProperState(selectedAudioDevice);
+                syncComposeCallState();
             }
         } catch (final IllegalStateException e) {
             Log.d(Config.LOGTAG, "RTP connection was not available when audio device changed");

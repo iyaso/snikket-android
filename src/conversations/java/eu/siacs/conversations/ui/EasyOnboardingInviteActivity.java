@@ -2,43 +2,64 @@ package eu.siacs.conversations.ui;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.Configuration;
-import android.graphics.Bitmap;
-import android.graphics.Point;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.View;
-import android.widget.Toast;
+import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
+import androidx.compose.ui.platform.ComposeView;
 import androidx.core.content.ContextCompat;
-import androidx.databinding.DataBindingUtil;
-import com.google.android.material.color.MaterialColors;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import eu.siacs.conversations.Config;
 import eu.siacs.conversations.R;
-import eu.siacs.conversations.databinding.ActivityEasyInviteBinding;
+import eu.siacs.conversations.data.AppPreferencesStore;
 import eu.siacs.conversations.entities.Account;
-import eu.siacs.conversations.services.BarcodeProvider;
+import eu.siacs.conversations.ui.compose.invite.InviteFriendActions;
+import eu.siacs.conversations.ui.compose.invite.InviteFriendHost;
+import eu.siacs.conversations.ui.compose.invite.InviteFriendUiState;
 import eu.siacs.conversations.utils.EasyOnboardingInvite;
 import eu.siacs.conversations.xmpp.Jid;
 import eu.siacs.conversations.xmpp.manager.EasyOnboardingManager;
 import java.util.concurrent.TimeoutException;
+import kotlinx.coroutines.flow.MutableStateFlow;
+import kotlinx.coroutines.flow.StateFlowKt;
 
 public class EasyOnboardingInviteActivity extends XmppActivity {
 
-    private ActivityEasyInviteBinding binding;
-
     private EasyOnboardingInvite easyOnboardingInvite;
+    private String fallbackLink = null;
+
+    private final MutableStateFlow<InviteFriendUiState> uiState =
+            StateFlowKt.MutableStateFlow(new InviteFriendUiState());
 
     @Override
     public void onCreate(final Bundle bundle) {
+        EdgeToEdge.enable(this);
         super.onCreate(bundle);
-        this.binding = DataBindingUtil.setContentView(this, R.layout.activity_easy_invite);
-        setSupportActionBar(binding.toolbar);
-        configureActionBar(getSupportActionBar(), true);
-        Activities.setStatusAndNavigationBarColors(this, binding.getRoot());
-        this.binding.shareButton.setOnClickListener(v -> share());
+        AppPreferencesStore.INSTANCE.init(this);
+
+        final ComposeView composeView = new ComposeView(this);
+        setContentView(composeView);
+        InviteFriendHost.attach(
+                composeView,
+                uiState,
+                new InviteFriendActions() {
+                    @Override
+                    public void onBack() {
+                        finish();
+                    }
+
+                    @Override
+                    public void onShare() {
+                        share();
+                    }
+
+                    @Override
+                    public void onRetry() {
+                        requestInvite();
+                    }
+                });
+
         if (bundle != null && bundle.containsKey("invite")) {
             this.easyOnboardingInvite = bundle.getParcelable("invite");
             if (this.easyOnboardingInvite != null) {
@@ -46,17 +67,23 @@ public class EasyOnboardingInviteActivity extends XmppActivity {
                 return;
             }
         }
-        this.showLoading();
+        showLoading();
     }
 
     private void share() {
-        final String shareText =
-                getString(
-                        R.string.easy_invite_share_text,
-                        easyOnboardingInvite.getDomain(),
-                        easyOnboardingInvite.getShareableLink());
-        final Intent sendIntent = new Intent();
-        sendIntent.setAction(Intent.ACTION_SEND);
+        final String shareText;
+        if (easyOnboardingInvite != null) {
+            shareText =
+                    getString(
+                            R.string.easy_invite_share_text,
+                            easyOnboardingInvite.getDomain(),
+                            easyOnboardingInvite.getShareableLink());
+        } else if (fallbackLink != null) {
+            shareText = "Chat with me on Snikket: " + fallbackLink;
+        } else {
+            return;
+        }
+        final Intent sendIntent = new Intent(Intent.ACTION_SEND);
         sendIntent.putExtra(Intent.EXTRA_TEXT, shareText);
         sendIntent.setType("text/plain");
         startActivity(Intent.createChooser(sendIntent, getString(R.string.share_invite_with)));
@@ -64,59 +91,46 @@ public class EasyOnboardingInviteActivity extends XmppActivity {
 
     @Override
     protected void refreshUiReal() {
-        invalidateOptionsMenu();
         if (easyOnboardingInvite != null) {
             showInvite(easyOnboardingInvite);
-        } else {
-            showLoading();
         }
     }
 
     private void showLoading() {
-        this.binding.inProgress.setVisibility(View.VISIBLE);
-        this.binding.invite.setVisibility(View.GONE);
+        uiState.setValue(
+                new InviteFriendUiState(
+                        true, "Invite a Friend", "", "", "", "", false, null));
     }
 
     private void showInvite(final EasyOnboardingInvite invite) {
-        this.binding.inProgress.setVisibility(View.GONE);
-        this.binding.invite.setVisibility(View.VISIBLE);
-        this.binding.tapToShare.setText(
-                getString(R.string.tap_share_button_send_invite, invite.getDomain()));
-        final Point size = new Point();
-        getWindowManager().getDefaultDisplay().getSize(size);
-        final int width = Math.min(size.x, size.y);
-        final boolean nightMode =
-                (this.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                        == Configuration.UI_MODE_NIGHT_YES;
-        final int black;
-        final int white;
-        if (nightMode) {
-            black =
-                    MaterialColors.getColor(
-                            this,
-                            com.google.android.material.R.attr.colorSurface,
-                            "No surface color configured");
-            white =
-                    MaterialColors.getColor(
-                            this,
-                            com.google.android.material.R.attr.colorSurfaceInverse,
-                            "No inverse surface color configured");
-        } else {
-            black =
-                    MaterialColors.getColor(
-                            this,
-                            com.google.android.material.R.attr.colorSurfaceInverse,
-                            "No inverse surface color configured");
-            white =
-                    MaterialColors.getColor(
-                            this,
-                            com.google.android.material.R.attr.colorSurface,
-                            "No surface color configured");
-        }
-        final Bitmap bitmap =
-                BarcodeProvider.create2dBarcodeBitmap(
-                        invite.getShareableLink(), width, black, white);
-        binding.qrCode.setImageBitmap(bitmap);
+        uiState.setValue(
+                new InviteFriendUiState(
+                        false,
+                        "Invite a Friend",
+                        getString(R.string.tap_share_button_send_invite, invite.getDomain()),
+                        invite.getDomain(),
+                        invite.getShareableLink(),
+                        invite.getUri(),
+                        false,
+                        null));
+    }
+
+    private void showFallbackContactQr(final Account account) {
+        final String bare = account.getJid().asBareJid().toString();
+        final String domain = account.getJid().getDomain().toString();
+        this.fallbackLink = "xmpp:" + bare + "?roster;ibr=y";
+        uiState.setValue(
+                new InviteFriendUiState(
+                        false,
+                        "Share Your Contact",
+                        "Have your friend scan this QR code or open your link to join "
+                                + domain
+                                + " and chat with you.",
+                        domain,
+                        this.fallbackLink,
+                        this.fallbackLink,
+                        true,
+                        null));
     }
 
     @Override
@@ -132,6 +146,13 @@ public class EasyOnboardingInviteActivity extends XmppActivity {
         if (easyOnboardingInvite != null) {
             return;
         }
+        requestInvite();
+    }
+
+    private void requestInvite() {
+        if (xmppConnectionService == null) {
+            return;
+        }
         final Intent launchIntent = getIntent();
         final String accountExtra = launchIntent.getStringExtra(EXTRA_ACCOUNT);
         final Jid jid = accountExtra == null ? null : Jid.of(accountExtra);
@@ -139,6 +160,20 @@ public class EasyOnboardingInviteActivity extends XmppActivity {
             return;
         }
         final Account account = xmppConnectionService.findAccountByJid(jid);
+        if (account == null || account.getXmppConnection() == null) {
+            uiState.setValue(
+                    new InviteFriendUiState(
+                            false,
+                            "Invite a Friend",
+                            "",
+                            "",
+                            "",
+                            "",
+                            false,
+                            "You're offline right now. Connect and try again."));
+            return;
+        }
+        showLoading();
         final var future =
                 account.getXmppConnection().getManager(EasyOnboardingManager.class).get();
         Futures.addCallback(
@@ -148,31 +183,37 @@ public class EasyOnboardingInviteActivity extends XmppActivity {
                     public void onSuccess(EasyOnboardingInvite invite) {
                         EasyOnboardingInviteActivity.this.easyOnboardingInvite = invite;
                         Log.d(Config.LOGTAG, "invite requested");
-                        refreshUi();
+                        showInvite(invite);
                     }
 
                     @Override
                     public void onFailure(@NonNull Throwable t) {
                         Log.d(Config.LOGTAG, "could not get invite", t);
                         if (t instanceof UnsupportedOperationException) {
-                            Toast.makeText(
-                                            getApplicationContext(),
-                                            R.string
-                                                    .server_does_not_support_easy_onboarding_invites,
-                                            Toast.LENGTH_SHORT)
-                                    .show();
+                            // Gracefully fall back to sharing the user's own contact QR
+                            showFallbackContactQr(account);
                         } else if (t instanceof TimeoutException) {
-                            Toast.makeText(
-                                            getApplicationContext(),
-                                            R.string.remote_server_timeout,
-                                            Toast.LENGTH_SHORT)
-                                    .show();
+                            uiState.setValue(
+                                    new InviteFriendUiState(
+                                            false,
+                                            "Invite a Friend",
+                                            "",
+                                            "",
+                                            "",
+                                            "",
+                                            false,
+                                            getString(R.string.remote_server_timeout)));
                         } else {
-                            Toast.makeText(
-                                            getApplicationContext(),
-                                            R.string.unable_to_parse_invite,
-                                            Toast.LENGTH_SHORT)
-                                    .show();
+                            uiState.setValue(
+                                    new InviteFriendUiState(
+                                            false,
+                                            "Invite a Friend",
+                                            "",
+                                            "",
+                                            "",
+                                            "",
+                                            false,
+                                            getString(R.string.unable_to_parse_invite)));
                         }
                     }
                 },

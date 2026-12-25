@@ -73,6 +73,7 @@ import eu.siacs.conversations.services.BarcodeProvider;
 import eu.siacs.conversations.services.NotificationService;
 import eu.siacs.conversations.services.XmppConnectionService;
 import eu.siacs.conversations.services.XmppConnectionService.XmppConnectionBinder;
+import eu.siacs.conversations.ui.compose.SnikketMainActivity;
 import eu.siacs.conversations.ui.util.MenuDoubleTabUtil;
 import eu.siacs.conversations.ui.util.PresenceSelector;
 import eu.siacs.conversations.ui.util.SettingsUtils;
@@ -559,27 +560,21 @@ public abstract class XmppActivity extends ActionBarActivity {
 
     @Override
     public boolean onOptionsItemSelected(final MenuItem item) {
-        switch (item.getItemId()) {
-            case R.id.action_settings:
-                startActivity(
-                        new Intent(
-                                this, eu.siacs.conversations.ui.activity.SettingsActivity.class));
-                break;
-            case R.id.action_privacy_policy:
-                openPrivacyPolicy();
-                break;
-            case R.id.action_accounts:
-                AccountUtils.launchManageAccounts(this);
-                break;
-            case R.id.action_account:
-                AccountUtils.launchManageAccount(this);
-                break;
-            case android.R.id.home:
-                finish();
-                break;
-            case R.id.action_show_qr_code:
-                showQrCode();
-                break;
+        final int itemId = item.getItemId();
+        if (itemId == R.id.action_settings) {
+            startActivity(
+                    new Intent(
+                            this, eu.siacs.conversations.ui.activity.SettingsActivity.class));
+        } else if (itemId == R.id.action_privacy_policy) {
+            openPrivacyPolicy();
+        } else if (itemId == R.id.action_accounts) {
+            AccountUtils.launchManageAccounts(this);
+        } else if (itemId == R.id.action_account) {
+            AccountUtils.launchManageAccount(this);
+        } else if (itemId == android.R.id.home) {
+            finish();
+        } else if (itemId == R.id.action_show_qr_code) {
+            showQrCode();
         }
         return super.onOptionsItemSelected(item);
     }
@@ -695,7 +690,7 @@ public abstract class XmppActivity extends ActionBarActivity {
             String nick,
             boolean pm,
             boolean doNotAppend) {
-        Intent intent = new Intent(this, ConversationsActivity.class);
+        Intent intent = new Intent(this, SnikketMainActivity.class);
         intent.setAction(ConversationsActivity.ACTION_VIEW_CONVERSATION);
         intent.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversation.getUuid());
         if (text != null) {

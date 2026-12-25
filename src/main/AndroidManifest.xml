@@ -197,6 +197,11 @@
                 android:resource="@xml/shortcuts" />
         </activity>
         <activity
+            android:name=".ui.compose.SnikketMainActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ui.ConversationsActivity"
             android:launchMode="singleTask"
             android:windowSoftInputMode="stateUnchanged" />

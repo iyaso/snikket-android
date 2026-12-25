@@ -5,34 +5,42 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.widget.Toast;
+import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
+import androidx.compose.ui.platform.ComposeView;
 import androidx.core.content.pm.ShortcutManagerCompat;
-import androidx.databinding.DataBindingUtil;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import com.google.common.base.Splitter;
 import com.google.common.base.Strings;
 import com.google.common.collect.Iterables;
 import eu.siacs.conversations.Config;
 import eu.siacs.conversations.R;
-import eu.siacs.conversations.databinding.ActivityShareWithBinding;
+import eu.siacs.conversations.data.AppPreferencesStore;
 import eu.siacs.conversations.entities.Account;
 import eu.siacs.conversations.entities.Conversation;
+import eu.siacs.conversations.entities.Conversational;
 import eu.siacs.conversations.persistance.DatabaseBackend;
 import eu.siacs.conversations.services.ShortcutService;
 import eu.siacs.conversations.services.XmppConnectionService;
-import eu.siacs.conversations.ui.adapter.ConversationAdapter;
+import eu.siacs.conversations.ui.compose.SnikketMainActivity;
+import eu.siacs.conversations.ui.compose.share.ShareChatTarget;
+import eu.siacs.conversations.ui.compose.share.ShareWithActions;
+import eu.siacs.conversations.ui.compose.share.ShareWithHost;
+import eu.siacs.conversations.ui.compose.share.ShareWithUiState;
 import eu.siacs.conversations.xmpp.Jid;
 import java.util.ArrayList;
 import java.util.List;
+import kotlinx.coroutines.flow.MutableStateFlow;
+import kotlinx.coroutines.flow.StateFlowKt;
 
 public class ShareWithActivity extends XmppActivity
         implements XmppConnectionService.OnConversationUpdate {
 
     private static final int REQUEST_STORAGE_PERMISSION = 0x733f32;
     private Conversation mPendingConversation = null;
+
+    private final MutableStateFlow<ShareWithUiState> uiState =
+            StateFlowKt.MutableStateFlow(new ShareWithUiState());
 
     @Override
     public void onConversationUpdate() {
@@ -49,25 +57,7 @@ public class ShareWithActivity extends XmppActivity
     }
 
     private Share share;
-
-    private static final int REQUEST_START_NEW_CONVERSATION = 0x0501;
-    private ConversationAdapter mAdapter;
     private final List<Conversation> mConversations = new ArrayList<>();
-
-    protected void onActivityResult(
-            final int requestCode, final int resultCode, final Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_START_NEW_CONVERSATION && resultCode == RESULT_OK) {
-            share.contact = data.getStringExtra("contact");
-            share.account = data.getStringExtra(EXTRA_ACCOUNT);
-        }
-        if (xmppConnectionServiceBound
-                && share != null
-                && share.contact != null
-                && share.account != null) {
-            share();
-        }
-    }
 
     @Override
     public void onRequestPermissionsResult(
@@ -75,7 +65,7 @@ public class ShareWithActivity extends XmppActivity
             @NonNull final String[] permissions,
             @NonNull final int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (grantResults.length > 0)
+        if (grantResults.length > 0) {
             if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 if (requestCode == REQUEST_STORAGE_PERMISSION) {
                     if (this.mPendingConversation != null) {
@@ -93,35 +83,44 @@ public class ShareWithActivity extends XmppActivity
                                 Toast.LENGTH_SHORT)
                         .show();
             }
+        }
     }
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
+        EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
+        AppPreferencesStore.INSTANCE.init(this);
 
-        final ActivityShareWithBinding binding =
-                DataBindingUtil.setContentView(this, R.layout.activity_share_with);
-        setSupportActionBar(binding.toolbar);
-        final var actionBar = getSupportActionBar();
-        if (actionBar != null) {
-            actionBar.setDisplayHomeAsUpEnabled(false);
-            actionBar.setHomeButtonEnabled(false);
-        }
-        Activities.setStatusAndNavigationBarColors(this, binding.getRoot());
-        setTitle(R.string.title_activity_share_with);
+        final ComposeView composeView = new ComposeView(this);
+        setContentView(composeView);
+        ShareWithHost.attach(
+                composeView,
+                uiState,
+                new ShareWithActions() {
+                    @Override
+                    public void onClose() {
+                        finish();
+                    }
 
-        mAdapter = new ConversationAdapter(this, this.mConversations);
-        binding.chooseConversationList.setLayoutManager(
-                new LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false));
-        binding.chooseConversationList.setAdapter(mAdapter);
-        mAdapter.setConversationClickListener((view, conversation) -> share(conversation));
+                    @Override
+                    public void onSelectChat(@NonNull String conversationUuid) {
+                        for (final Conversation c : mConversations) {
+                            if (conversationUuid.equals(c.getUuid())) {
+                                share(c);
+                                return;
+                            }
+                        }
+                        share(conversationUuid);
+                    }
+                });
+
         final var intent = getIntent();
         final var shortcutId = intent.getStringExtra(ShortcutManagerCompat.EXTRA_SHORTCUT_ID);
         this.share = new Share();
         if (shortcutId != null) {
             final var conversation = shortcutIdToConversation(shortcutId);
             if (conversation != null) {
-                // we have everything we need. Jump into chat
                 populateShare(intent);
                 share(conversation);
             }
@@ -164,25 +163,6 @@ public class ShareWithActivity extends XmppActivity
     }
 
     @Override
-    public boolean onCreateOptionsMenu(Menu menu) {
-        getMenuInflater().inflate(R.menu.share_with, menu);
-        return true;
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(final MenuItem item) {
-        switch (item.getItemId()) {
-            case R.id.action_add:
-                final Intent intent =
-                        new Intent(getApplicationContext(), ChooseContactActivity.class);
-                intent.putExtra("direct_search", true);
-                startActivityForResult(intent, REQUEST_START_NEW_CONVERSATION);
-                return true;
-        }
-        return super.onOptionsItemSelected(item);
-    }
-
-    @Override
     public void onStart() {
         super.onStart();
         final Intent intent = getIntent();
@@ -191,8 +171,9 @@ public class ShareWithActivity extends XmppActivity
         }
         populateShare(intent);
         if (xmppConnectionServiceBound) {
-            xmppConnectionService.populateWithOrderedConversations(
-                    mConversations, this.share.uris.isEmpty(), false);
+            refreshUiReal();
+        } else {
+            pushUiState();
         }
     }
 
@@ -265,7 +246,7 @@ public class ShareWithActivity extends XmppActivity
     }
 
     private void share(final String conversation) {
-        final Intent intent = new Intent(this, ConversationsActivity.class);
+        final Intent intent = new Intent(this, SnikketMainActivity.class);
         intent.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversation);
         if (!share.uris.isEmpty()) {
             intent.setAction(Intent.ACTION_SEND_MULTIPLE);
@@ -292,10 +273,30 @@ public class ShareWithActivity extends XmppActivity
         finish();
     }
 
+    private void pushUiState() {
+        final List<ShareChatTarget> targets = new ArrayList<>();
+        for (final Conversation c : mConversations) {
+            final boolean isGroup = c.getMode() == Conversational.MODE_MULTI;
+            final String title = c.getName().toString();
+            final String subtitle = isGroup ? "Group chat" : "Direct chat";
+            targets.add(new ShareChatTarget(c.getUuid(), title, subtitle, isGroup));
+        }
+        final boolean isAttachment = share != null && !share.uris.isEmpty();
+        final String summary;
+        if (isAttachment) {
+            final int count = share.uris.size();
+            summary = count == 1 ? "Sharing 1 attachment" : "Sharing " + count + " attachments";
+        } else if (share != null && share.text != null && !share.text.isBlank()) {
+            summary = share.text.trim();
+        } else {
+            summary = "";
+        }
+        uiState.setValue(new ShareWithUiState(targets, summary, isAttachment));
+    }
+
     public void refreshUiReal() {
-        // TODO inject desired order to not resort on refresh
         xmppConnectionService.populateWithOrderedConversations(
                 mConversations, this.share != null && this.share.uris.isEmpty(), false);
-        mAdapter.notifyDataSetChanged();
+        pushUiState();
     }
 }

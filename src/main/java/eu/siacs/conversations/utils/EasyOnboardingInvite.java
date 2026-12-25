@@ -64,6 +64,10 @@ public class EasyOnboardingInvite implements Parcelable {
         return domain.toString();
     }
 
+    public String getUri() {
+        return this.uri;
+    }
+
     public String getShareableLink() {
         return this.landingUrl != null ? this.landingUrl.toString() : this.uri;
     }
