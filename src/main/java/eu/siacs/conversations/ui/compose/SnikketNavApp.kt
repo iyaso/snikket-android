@@ -1,6 +1,10 @@
 package eu.siacs.conversations.ui.compose
 
 import android.net.Uri
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +31,9 @@ import eu.siacs.conversations.ui.compose.search.GlobalSearchScreen
 import eu.siacs.conversations.ui.compose.settings.SettingsScreen
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
 import kotlinx.serialization.Serializable
+
+private const val NAV_ENTER_DURATION_MS = 220
+private const val NAV_EXIT_DURATION_MS = 180
 
 @Serializable
 sealed interface SnikketRoute : NavKey {
@@ -86,11 +93,42 @@ fun SnikketNavApp(
     val startRoute: SnikketRoute = if (!isLoggedIn) SnikketRoute.Onboarding else SnikketRoute.Chats
     val backStack = rememberNavBackStack(startRoute)
 
+    fun push(route: SnikketRoute) {
+        if (backStack.lastOrNull() != route) {
+            backStack.add(route)
+        }
+    }
+
+    fun popBack(expectedTop: SnikketRoute? = null) {
+        if (backStack.size <= 1) return
+        if (expectedTop != null && backStack.lastOrNull() != expectedTop) return
+        backStack.removeLastOrNull()
+    }
+
+    fun replaceTop(expectedTop: SnikketRoute, newRoute: SnikketRoute) {
+        if (backStack.lastOrNull() == expectedTop && backStack.isNotEmpty()) {
+            backStack[backStack.lastIndex] = newRoute
+        } else if (backStack.lastOrNull() != newRoute) {
+            backStack.add(newRoute)
+        }
+    }
+
+    fun resetTo(route: SnikketRoute) {
+        if (backStack.isEmpty()) {
+            backStack.add(route)
+        } else {
+            backStack[0] = route
+            while (backStack.size > 1) {
+                backStack.removeLastOrNull()
+            }
+        }
+    }
+
     LaunchedEffect(initialConversationUuid, isLoggedIn) {
         if (isLoggedIn && !initialConversationUuid.isNullOrBlank()) {
             val top = backStack.lastOrNull()
             if (top !is SnikketRoute.Chat || top.conversationUuid != initialConversationUuid) {
-                backStack.add(SnikketRoute.Chat(initialConversationUuid))
+                push(SnikketRoute.Chat(initialConversationUuid))
             }
         }
     }
@@ -101,10 +139,18 @@ fun SnikketNavApp(
     ) {
         NavDisplay(
             backStack = backStack,
-            onBack = {
-                if (backStack.size > 1) {
-                    backStack.removeLastOrNull()
-                }
+            onBack = { popBack() },
+            transitionSpec = {
+                ContentTransform(
+                    targetContentEnter = fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS)),
+                    initialContentExit = fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS)),
+                )
+            },
+            popTransitionSpec = {
+                ContentTransform(
+                    targetContentEnter = fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS)),
+                    initialContentExit = fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS)),
+                )
             },
             entryProvider = entryProvider {
                 entry<SnikketRoute.Onboarding> {
@@ -118,10 +164,7 @@ fun SnikketNavApp(
                         viewModel = vm,
                         onScanQrCode = onScanQrCode,
                         onRestoreBackup = onRestoreBackup,
-                        onOnboardingComplete = {
-                            backStack.clear()
-                            backStack.add(SnikketRoute.Chats)
-                        },
+                        onOnboardingComplete = { resetTo(SnikketRoute.Chats) },
                     )
                 }
 
@@ -134,10 +177,10 @@ fun SnikketNavApp(
                             val next = if (isDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK
                             AppPreferencesStore.setThemeMode(context, next)
                         },
-                        onChatClick = { uuid -> backStack.add(SnikketRoute.Chat(uuid)) },
-                        onNewChatClick = { backStack.add(SnikketRoute.StartChat) },
-                        onGlobalSearchClick = { backStack.add(SnikketRoute.GlobalSearch(null)) },
-                        onSettingsClick = { backStack.add(SnikketRoute.Settings) },
+                        onChatClick = { uuid -> push(SnikketRoute.Chat(uuid)) },
+                        onNewChatClick = { push(SnikketRoute.StartChat) },
+                        onGlobalSearchClick = { push(SnikketRoute.GlobalSearch(null)) },
+                        onSettingsClick = { push(SnikketRoute.Settings) },
                         onInviteFriendClick = onInviteFriend,
                     )
                 }
@@ -162,22 +205,19 @@ fun SnikketNavApp(
                     }
                     ChatScreen(
                         viewModel = vm,
-                        onBack = { backStack.removeLastOrNull() },
-                        onOpenDetails = { uuid -> backStack.add(SnikketRoute.ChatDetails(uuid)) },
-                        onOpenSearch = { uuid -> backStack.add(SnikketRoute.GlobalSearch(uuid)) },
+                        onBack = { popBack(expectedTop = route) },
+                        onOpenDetails = { uuid -> push(SnikketRoute.ChatDetails(uuid)) },
+                        onOpenSearch = { uuid -> push(SnikketRoute.GlobalSearch(uuid)) },
                         onOpenMedia = { convUuid, msgUuid ->
-                            backStack.add(SnikketRoute.MediaViewer(convUuid, msgUuid))
+                            push(SnikketRoute.MediaViewer(convUuid, msgUuid))
                         },
                     )
                 }
 
-                entry<SnikketRoute.StartChat> {
+                entry<SnikketRoute.StartChat> { route ->
                     StartChatScreen(
-                        onBack = { backStack.removeLastOrNull() },
-                        onOpenChat = { uuid ->
-                            backStack.removeLastOrNull()
-                            backStack.add(SnikketRoute.Chat(uuid))
-                        },
+                        onBack = { popBack(expectedTop = route) },
+                        onOpenChat = { uuid -> replaceTop(route, SnikketRoute.Chat(uuid)) },
                         onInviteFriend = onInviteFriend,
                     )
                 }
@@ -185,9 +225,9 @@ fun SnikketNavApp(
                 entry<SnikketRoute.ChatDetails> { route ->
                     ChatDetailsScreen(
                         conversationUuid = route.conversationUuid,
-                        onBack = { backStack.removeLastOrNull() },
+                        onBack = { popBack(expectedTop = route) },
                         onOpenMedia = { convUuid, msgUuid ->
-                            backStack.add(SnikketRoute.MediaViewer(convUuid, msgUuid))
+                            push(SnikketRoute.MediaViewer(convUuid, msgUuid))
                         },
                         onOpenAdvancedKeys = { onOpenAdvancedKeys(route.conversationUuid) },
                     )
@@ -196,11 +236,8 @@ fun SnikketNavApp(
                 entry<SnikketRoute.GlobalSearch> { route ->
                     GlobalSearchScreen(
                         scopedConversationUuid = route.scopedConversationUuid,
-                        onBack = { backStack.removeLastOrNull() },
-                        onOpenChat = { uuid ->
-                            backStack.removeLastOrNull()
-                            backStack.add(SnikketRoute.Chat(uuid))
-                        },
+                        onBack = { popBack(expectedTop = route) },
+                        onOpenChat = { uuid -> replaceTop(route, SnikketRoute.Chat(uuid)) },
                     )
                 }
 
@@ -208,21 +245,18 @@ fun SnikketNavApp(
                     MediaViewerScreen(
                         conversationUuid = route.conversationUuid,
                         initialMessageUuid = route.initialMessageUuid,
-                        onBack = { backStack.removeLastOrNull() },
+                        onBack = { popBack(expectedTop = route) },
                     )
                 }
 
-                entry<SnikketRoute.Settings> {
+                entry<SnikketRoute.Settings> { route ->
                     SettingsScreen(
-                        onBack = { backStack.removeLastOrNull() },
+                        onBack = { popBack(expectedTop = route) },
                         onInviteFriend = onInviteFriend,
                         onOpenLegacyAdvancedSettings = onOpenLegacyAdvancedSettings,
                         onOpenManageAccounts = onOpenManageAccounts,
                         onOpenBackupImport = onRestoreBackup,
-                        onSignedOut = {
-                            backStack.clear()
-                            backStack.add(SnikketRoute.Onboarding)
-                        },
+                        onSignedOut = { resetTo(SnikketRoute.Onboarding) },
                     )
                 }
             },
