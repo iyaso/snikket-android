@@ -144,73 +144,72 @@ public final class MucDetailsContextMenuHelper {
                         ? (XmppConnectionService.OnAffiliationChanged) activity
                         : null;
         Jid jid = user.getRealJid();
-        switch (item.getItemId()) {
-            case R.id.action_contact_details:
-                final Jid realJid = user.getRealJid();
-                final Account account = conversation.getAccount();
-                final Contact contact =
-                        realJid == null ? null : account.getRoster().getContact(realJid);
-                if (contact != null) {
-                    if (contact.isSelf()) {
-                        activity.switchToAccount(account);
-                    } else {
-                        activity.switchToContactDetails(contact, fingerprint);
-                    }
-                }
-                return true;
-            case R.id.start_conversation:
-                startConversation(user, activity);
-                return true;
-            case R.id.give_admin_privileges:
-                activity.xmppConnectionService.changeAffiliationInConference(
-                        conversation, jid, Affiliation.ADMIN, onAffiliationChanged);
-                return true;
-            case R.id.give_membership:
-            case R.id.remove_admin_privileges:
-            case R.id.revoke_owner_privileges:
-                activity.xmppConnectionService.changeAffiliationInConference(
-                        conversation, jid, Affiliation.MEMBER, onAffiliationChanged);
-                return true;
-            case R.id.give_owner_privileges:
-                activity.xmppConnectionService.changeAffiliationInConference(
-                        conversation, jid, Affiliation.OWNER, onAffiliationChanged);
-                return true;
-            case R.id.remove_membership:
-                activity.xmppConnectionService.changeAffiliationInConference(
-                        conversation, jid, Affiliation.NONE, onAffiliationChanged);
-                return true;
-            case R.id.remove_from_room:
-                removeFromRoom(user, activity, onAffiliationChanged);
-                return true;
-            case R.id.ban_from_conference:
-                activity.xmppConnectionService.changeAffiliationInConference(
-                        conversation, jid, Affiliation.OUTCAST, onAffiliationChanged);
-                if (user.getRole() != Role.NONE) {
-                    activity.xmppConnectionService.changeRoleInConference(
-                            conversation, user.resource(), Role.NONE);
-                }
-                return true;
-            case R.id.send_private_message:
-                if (activity instanceof ConversationsActivity) {
-                    ConversationFragment conversationFragment = ConversationFragment.get(activity);
-                    if (conversationFragment != null) {
-                        conversationFragment.privateMessageWith(user.getFullJid());
-                        return true;
-                    }
-                }
-                activity.privateMsgInMuc(conversation, user.resource());
-                return true;
-            case R.id.invite:
-                // TODO use direct invites for public conferences
-                if (user.ranks(Affiliation.MEMBER)) {
-                    activity.xmppConnectionService.directInvite(conversation, jid.asBareJid());
+        final int itemId = item.getItemId();
+        if (itemId == R.id.action_contact_details) {
+            final Jid realJid = user.getRealJid();
+            final Account account = conversation.getAccount();
+            final Contact contact =
+                    realJid == null ? null : account.getRoster().getContact(realJid);
+            if (contact != null) {
+                if (contact.isSelf()) {
+                    activity.switchToAccount(account);
                 } else {
-                    activity.xmppConnectionService.invite(conversation, jid);
+                    activity.switchToContactDetails(contact, fingerprint);
                 }
-                return true;
-            default:
-                return false;
+            }
+            return true;
+        } else if (itemId == R.id.start_conversation) {
+            startConversation(user, activity);
+            return true;
+        } else if (itemId == R.id.give_admin_privileges) {
+            activity.xmppConnectionService.changeAffiliationInConference(
+                    conversation, jid, Affiliation.ADMIN, onAffiliationChanged);
+            return true;
+        } else if (itemId == R.id.give_membership
+                || itemId == R.id.remove_admin_privileges
+                || itemId == R.id.revoke_owner_privileges) {
+            activity.xmppConnectionService.changeAffiliationInConference(
+                    conversation, jid, Affiliation.MEMBER, onAffiliationChanged);
+            return true;
+        } else if (itemId == R.id.give_owner_privileges) {
+            activity.xmppConnectionService.changeAffiliationInConference(
+                    conversation, jid, Affiliation.OWNER, onAffiliationChanged);
+            return true;
+        } else if (itemId == R.id.remove_membership) {
+            activity.xmppConnectionService.changeAffiliationInConference(
+                    conversation, jid, Affiliation.NONE, onAffiliationChanged);
+            return true;
+        } else if (itemId == R.id.remove_from_room) {
+            removeFromRoom(user, activity, onAffiliationChanged);
+            return true;
+        } else if (itemId == R.id.ban_from_conference) {
+            activity.xmppConnectionService.changeAffiliationInConference(
+                    conversation, jid, Affiliation.OUTCAST, onAffiliationChanged);
+            if (user.getRole() != Role.NONE) {
+                activity.xmppConnectionService.changeRoleInConference(
+                        conversation, user.resource(), Role.NONE);
+            }
+            return true;
+        } else if (itemId == R.id.send_private_message) {
+            if (activity instanceof ConversationsActivity) {
+                ConversationFragment conversationFragment = ConversationFragment.get(activity);
+                if (conversationFragment != null) {
+                    conversationFragment.privateMessageWith(user.getFullJid());
+                    return true;
+                }
+            }
+            activity.privateMsgInMuc(conversation, user.resource());
+            return true;
+        } else if (itemId == R.id.invite) {
+            // TODO use direct invites for public conferences
+            if (user.ranks(Affiliation.MEMBER)) {
+                activity.xmppConnectionService.directInvite(conversation, jid.asBareJid());
+            } else {
+                activity.xmppConnectionService.invite(conversation, jid);
+            }
+            return true;
         }
+        return false;
     }
 
     private static void removeFromRoom(

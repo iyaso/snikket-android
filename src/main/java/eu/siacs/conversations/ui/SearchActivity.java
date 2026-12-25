@@ -162,19 +162,15 @@ public class SearchActivity extends XmppActivity
     public boolean onContextItemSelected(MenuItem item) {
         final Message message = selectedMessageReference.get();
         if (message != null) {
-            switch (item.getItemId()) {
-                case R.id.open_conversation:
-                    switchToConversation(wrap(message.getConversation()));
-                    break;
-                case R.id.share_with:
-                    ShareUtil.share(this, message);
-                    break;
-                case R.id.copy_message:
-                    ShareUtil.copyToClipboard(this, message);
-                    break;
-                case R.id.quote_message:
-                    quote(message);
-                    break;
+            final int itemId = item.getItemId();
+            if (itemId == R.id.open_conversation) {
+                switchToConversation(wrap(message.getConversation()));
+            } else if (itemId == R.id.share_with) {
+                ShareUtil.share(this, message);
+            } else if (itemId == R.id.copy_message) {
+                ShareUtil.copyToClipboard(this, message);
+            } else if (itemId == R.id.quote_message) {
+                quote(message);
             }
         }
         return super.onContextItemSelected(item);

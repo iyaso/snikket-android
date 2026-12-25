@@ -315,38 +315,31 @@ public class ConferenceDetailsActivity extends XmppActivity
         if (MenuDoubleTabUtil.shouldIgnoreTap()) {
             return false;
         }
-        switch (menuItem.getItemId()) {
-            case android.R.id.home:
-                finish();
-                break;
-            case R.id.action_share_http:
-                shareLink(true);
-                break;
-            case R.id.action_share_uri:
-                shareLink(false);
-                break;
-            case R.id.action_save_as_bookmark:
-                saveAsBookmark();
-                break;
-            case R.id.action_destroy_room:
-                destroyRoom();
-                break;
-            case R.id.action_advanced_mode:
-                this.mAdvancedMode = !menuItem.isChecked();
-                menuItem.setChecked(this.mAdvancedMode);
-                getPreferences().edit().putBoolean("advanced_muc_mode", mAdvancedMode).apply();
-                final boolean online =
-                        mConversation != null && mConversation.getMucOptions().online();
-                this.binding.mucInfoMore.setVisibility(
-                        this.mAdvancedMode && online ? View.VISIBLE : View.GONE);
-                invalidateOptionsMenu();
-                updateView();
-                break;
-            case R.id.action_custom_notifications:
-                if (mConversation != null) {
-                    configureCustomNotifications(mConversation);
-                }
-                break;
+        final int itemId = menuItem.getItemId();
+        if (itemId == android.R.id.home) {
+            finish();
+        } else if (itemId == R.id.action_share_http) {
+            shareLink(true);
+        } else if (itemId == R.id.action_share_uri) {
+            shareLink(false);
+        } else if (itemId == R.id.action_save_as_bookmark) {
+            saveAsBookmark();
+        } else if (itemId == R.id.action_destroy_room) {
+            destroyRoom();
+        } else if (itemId == R.id.action_advanced_mode) {
+            this.mAdvancedMode = !menuItem.isChecked();
+            menuItem.setChecked(this.mAdvancedMode);
+            getPreferences().edit().putBoolean("advanced_muc_mode", mAdvancedMode).apply();
+            final boolean online =
+                    mConversation != null && mConversation.getMucOptions().online();
+            this.binding.mucInfoMore.setVisibility(
+                    this.mAdvancedMode && online ? View.VISIBLE : View.GONE);
+            invalidateOptionsMenu();
+            updateView();
+        } else if (itemId == R.id.action_custom_notifications) {
+            if (mConversation != null) {
+                configureCustomNotifications(mConversation);
+            }
         }
         return super.onOptionsItemSelected(menuItem);
     }

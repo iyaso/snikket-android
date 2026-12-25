@@ -9,12 +9,8 @@ import eu.siacs.conversations.Config;
 import eu.siacs.conversations.Conversations;
 import eu.siacs.conversations.entities.Account;
 import eu.siacs.conversations.persistance.DatabaseBackend;
-import eu.siacs.conversations.ui.ConversationsActivity;
-import eu.siacs.conversations.ui.EditAccountActivity;
-import eu.siacs.conversations.ui.MagicCreateActivity;
-import eu.siacs.conversations.ui.ManageAccountActivity;
-import eu.siacs.conversations.ui.PickServerActivity;
-import eu.siacs.conversations.ui.WelcomeActivity;
+import eu.siacs.conversations.ui.StartConversationActivity;
+import eu.siacs.conversations.ui.compose.SnikketMainActivity;
 import eu.siacs.conversations.xmpp.Jid;
 import java.util.Collection;
 
@@ -26,14 +22,14 @@ public class SignupUtils {
 
     public static Intent getTokenRegistrationIntent(
             final Activity activity, Jid jid, String preAuth) {
-        final Intent intent = new Intent(activity, MagicCreateActivity.class);
-        if (jid.isDomainJid()) {
-            intent.putExtra(MagicCreateActivity.EXTRA_DOMAIN, jid.getDomain().toString());
-        } else {
-            intent.putExtra(MagicCreateActivity.EXTRA_DOMAIN, jid.getDomain().toString());
-            intent.putExtra(MagicCreateActivity.EXTRA_USERNAME, jid.getLocal());
+        final Intent intent = new Intent(activity, SnikketMainActivity.class);
+        final StringBuilder uri = new StringBuilder("xmpp:");
+        uri.append(jid.asBareJid().toString());
+        uri.append("?register");
+        if (preAuth != null && !preAuth.isEmpty()) {
+            uri.append(";preauth=").append(preAuth);
         }
-        intent.putExtra(MagicCreateActivity.EXTRA_PRE_AUTH, preAuth);
+        intent.putExtra(StartConversationActivity.EXTRA_INVITE_URI, uri.toString());
         return intent;
     }
 
@@ -42,41 +38,13 @@ public class SignupUtils {
     }
 
     public static Intent getSignUpIntent(final Activity activity, final boolean toServerChooser) {
-        final Intent intent;
-        if (toServerChooser) {
-            intent = new Intent(activity, PickServerActivity.class);
-        } else {
-            intent = new Intent(activity, WelcomeActivity.class);
-        }
-        return intent;
+        return new Intent(activity, SnikketMainActivity.class);
     }
 
     public static Intent getRedirectionIntent(final Context context) {
         final var state = getSetupState(Conversations.getInstance(context).getAccounts());
         Log.d(Config.LOGTAG, "setup state: " + state);
-        final Intent intent;
-        if (state instanceof Done) {
-            intent = new Intent(context, ConversationsActivity.class);
-        } else if (state instanceof Pending pending) {
-            final var account = pending.account();
-            intent = new Intent(context, EditAccountActivity.class);
-            intent.putExtra("jid", account.jid().asBareJid().toString());
-            if (!account.isOptionSet(Account.OPTION_MAGIC_CREATE)) {
-                intent.putExtra(
-                        EditAccountActivity.EXTRA_FORCE_REGISTER,
-                        account.isOptionSet(Account.OPTION_REGISTER));
-            }
-        } else if (state instanceof None) {
-            if (Config.X509_VERIFICATION) {
-                intent = new Intent(context, ManageAccountActivity.class);
-            } else if (Config.MAGIC_CREATE_DOMAIN != null) {
-                intent = new Intent(context, WelcomeActivity.class);
-            } else {
-                intent = new Intent(context, EditAccountActivity.class);
-            }
-        } else {
-            throw new AssertionError("Invalid setup state");
-        }
+        final Intent intent = new Intent(context, SnikketMainActivity.class);
         intent.putExtra("init", true);
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         return intent;

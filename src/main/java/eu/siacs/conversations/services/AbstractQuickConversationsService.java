@@ -27,11 +27,11 @@ public abstract class AbstractQuickConversationsService {
     public abstract void considerSync();
 
     public static boolean isQuicksy() {
-        return "quicksy".equals(BuildConfig.FLAVOR_mode);
+        return false;
     }
 
     public static boolean isConversations() {
-        return "conversations".equals(BuildConfig.FLAVOR_mode);
+        return true;
     }
 
     public static boolean isPlayStoreFlavor() {
@@ -39,9 +39,6 @@ public abstract class AbstractQuickConversationsService {
     }
 
     public static boolean isContactListIntegration(final Context context) {
-        if ("quicksy".equals(BuildConfig.FLAVOR_mode)) {
-            return true;
-        }
         final var readContacts = AbstractQuickConversationsService.declaredReadContacts;
         if (readContacts != null) {
             return Boolean.TRUE.equals(readContacts);

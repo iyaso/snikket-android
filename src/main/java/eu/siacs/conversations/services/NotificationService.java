@@ -60,6 +60,7 @@ import eu.siacs.conversations.entities.Message;
 import eu.siacs.conversations.persistance.FileBackend;
 import eu.siacs.conversations.ui.ConversationsActivity;
 import eu.siacs.conversations.ui.EditAccountActivity;
+import eu.siacs.conversations.ui.compose.SnikketMainActivity;
 import eu.siacs.conversations.ui.RtpSessionActivity;
 import eu.siacs.conversations.utils.AccountUtils;
 import eu.siacs.conversations.utils.Compatibility;
@@ -1628,7 +1629,7 @@ public class NotificationService {
     private PendingIntent createContentIntent(
             final String conversationUuid, final String downloadMessageUuid) {
         final Intent viewConversationIntent =
-                new Intent(mXmppConnectionService, ConversationsActivity.class);
+                new Intent(mXmppConnectionService, SnikketMainActivity.class);
         viewConversationIntent.setAction(ConversationsActivity.ACTION_VIEW_CONVERSATION);
         viewConversationIntent.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversationUuid);
         if (downloadMessageUuid != null) {
@@ -1878,7 +1879,7 @@ public class NotificationService {
             return PendingIntent.getActivity(
                     mXmppConnectionService,
                     0,
-                    new Intent(mXmppConnectionService, ConversationsActivity.class),
+                    new Intent(mXmppConnectionService, SnikketMainActivity.class),
                     s()
                             ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
                             : PendingIntent.FLAG_UPDATE_CURRENT);

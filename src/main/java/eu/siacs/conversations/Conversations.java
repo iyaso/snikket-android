@@ -47,6 +47,7 @@ public class Conversations extends Application {
         super.onCreate();
         installSecurityProvider();
         CONTEXT = this.getApplicationContext();
+        eu.siacs.conversations.data.AppPreferencesStore.INSTANCE.init(getApplicationContext());
         EmojiInitializationService.execute(getApplicationContext());
         ExceptionHelper.init(getApplicationContext());
         SettingsUtils.applyThemeSettings(this);

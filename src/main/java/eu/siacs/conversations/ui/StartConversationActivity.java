@@ -366,27 +366,22 @@ public class StartConversationActivity extends XmppActivity
                     } else {
                         prefilled = null;
                     }
-                    switch (actionItem.getId()) {
-                        case R.id.discover_public_channels:
-                            if (QuickConversationsService.isPlayStoreFlavor()) {
-                                throw new IllegalStateException(
-                                        "Channel discovery is not available on Google Play flavor");
-                            } else {
-                                startActivity(new Intent(this, ChannelDiscoveryActivity.class));
-                            }
-                            break;
-                        case R.id.join_public_channel:
-                            showJoinConferenceDialog(prefilled);
-                            break;
-                        case R.id.create_private_group_chat:
-                            showCreatePrivateGroupChatDialog();
-                            break;
-                        case R.id.create_public_channel:
-                            showPublicChannelDialog();
-                            break;
-                        case R.id.create_contact:
-                            showCreateContactDialog(prefilled, null);
-                            break;
+                    final int actionId = actionItem.getId();
+                    if (actionId == R.id.discover_public_channels) {
+                        if (QuickConversationsService.isPlayStoreFlavor()) {
+                            throw new IllegalStateException(
+                                    "Channel discovery is not available on Google Play flavor");
+                        } else {
+                            startActivity(new Intent(this, ChannelDiscoveryActivity.class));
+                        }
+                    } else if (actionId == R.id.join_public_channel) {
+                        showJoinConferenceDialog(prefilled);
+                    } else if (actionId == R.id.create_private_group_chat) {
+                        showCreatePrivateGroupChatDialog();
+                    } else if (actionId == R.id.create_public_channel) {
+                        showPublicChannelDialog();
+                    } else if (actionId == R.id.create_contact) {
+                        showCreateContactDialog(prefilled, null);
                     }
                     return false;
                 });
@@ -805,20 +800,20 @@ public class StartConversationActivity extends XmppActivity
         if (MenuDoubleTabUtil.shouldIgnoreTap()) {
             return false;
         }
-        switch (item.getItemId()) {
-            case android.R.id.home:
-                finish();
-                return true;
-            case R.id.action_scan_qr_code:
-                UriHandlerActivity.scan(this);
-                return true;
-            case R.id.action_hide_offline:
-                mHideOfflineContacts = !item.isChecked();
-                getPreferences().edit().putBoolean("hide_offline", mHideOfflineContacts).apply();
-                if (mSearchEditText != null) {
-                    filter(mSearchEditText.getText().toString());
-                }
-                invalidateOptionsMenu();
+        final int itemId = item.getItemId();
+        if (itemId == android.R.id.home) {
+            finish();
+            return true;
+        } else if (itemId == R.id.action_scan_qr_code) {
+            UriHandlerActivity.scan(this);
+            return true;
+        } else if (itemId == R.id.action_hide_offline) {
+            mHideOfflineContacts = !item.isChecked();
+            getPreferences().edit().putBoolean("hide_offline", mHideOfflineContacts).apply();
+            if (mSearchEditText != null) {
+                filter(mSearchEditText.getText().toString());
+            }
+            invalidateOptionsMenu();
         }
         return super.onOptionsItemSelected(item);
     }
@@ -1416,24 +1411,19 @@ public class StartConversationActivity extends XmppActivity
             if (activity == null) {
                 return true;
             }
-            switch (item.getItemId()) {
-                case R.id.context_contact_details:
-                    activity.openDetailsForContact();
-                    break;
-                case R.id.context_show_qr:
-                    activity.showQrForContact();
-                    break;
-                case R.id.context_contact_block_unblock:
-                    activity.toggleContactBlock();
-                    break;
-                case R.id.context_delete_contact:
-                    activity.deleteContact();
-                    break;
-                case R.id.context_share_uri:
-                    activity.shareBookmarkUri();
-                    break;
-                case R.id.context_delete_conference:
-                    activity.deleteConference();
+            final int itemId = item.getItemId();
+            if (itemId == R.id.context_contact_details) {
+                activity.openDetailsForContact();
+            } else if (itemId == R.id.context_show_qr) {
+                activity.showQrForContact();
+            } else if (itemId == R.id.context_contact_block_unblock) {
+                activity.toggleContactBlock();
+            } else if (itemId == R.id.context_delete_contact) {
+                activity.deleteContact();
+            } else if (itemId == R.id.context_share_uri) {
+                activity.shareBookmarkUri();
+            } else if (itemId == R.id.context_delete_conference) {
+                activity.deleteConference();
             }
             return true;
         }

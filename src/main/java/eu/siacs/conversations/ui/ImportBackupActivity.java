@@ -1,31 +1,24 @@
 package eu.siacs.conversations.ui;
 
 import android.Manifest;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.LayoutInflater;
-import android.view.Menu;
-import android.view.MenuItem;
-import android.view.View;
+import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
-import androidx.appcompat.app.AlertDialog;
+import androidx.compose.ui.platform.ComposeView;
 import androidx.core.content.ContextCompat;
-import androidx.databinding.DataBindingUtil;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.Transformations;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.OutOfQuotaPolicy;
 import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.snackbar.Snackbar;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterables;
@@ -33,29 +26,37 @@ import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import eu.siacs.conversations.Config;
 import eu.siacs.conversations.R;
-import eu.siacs.conversations.databinding.ActivityImportBackupBinding;
-import eu.siacs.conversations.databinding.DialogEnterPasswordBinding;
-import eu.siacs.conversations.services.QuickConversationsService;
-import eu.siacs.conversations.ui.adapter.BackupFileAdapter;
+import eu.siacs.conversations.data.AppPreferencesStore;
+import eu.siacs.conversations.ui.compose.backup.BackupFileUiItem;
+import eu.siacs.conversations.ui.compose.backup.ImportBackupActions;
+import eu.siacs.conversations.ui.compose.backup.ImportBackupHost;
+import eu.siacs.conversations.ui.compose.backup.ImportBackupUiState;
 import eu.siacs.conversations.utils.BackupFile;
 import eu.siacs.conversations.utils.BackupFileHeader;
 import eu.siacs.conversations.worker.ImportBackupWorker;
 import java.io.IOException;
+import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import kotlinx.coroutines.flow.MutableStateFlow;
+import kotlinx.coroutines.flow.StateFlowKt;
 
-public class ImportBackupActivity extends ActionBarActivity
-        implements BackupFileAdapter.OnItemClickedListener {
+public class ImportBackupActivity extends ActionBarActivity {
 
-    private ActivityImportBackupBinding binding;
+    private final MutableStateFlow<ImportBackupUiState> uiState =
+            StateFlowKt.MutableStateFlow(new ImportBackupUiState());
 
-    private BackupFileAdapter backupFileAdapter;
-
+    private final Map<Uri, BackupFile> backupFileByUri = new HashMap<>();
     private LiveData<Boolean> inProgressImport;
     private Uri currentRestoreDialog;
     private UUID currentWorkRequest;
+    private boolean finishOnDialogCancel = false;
 
     private final ActivityResultLauncher<String[]> requestPermissions =
             registerForActivityResult(
@@ -69,14 +70,84 @@ public class ImportBackupActivity extends ActionBarActivity
     private final ActivityResultLauncher<String> openBackup =
             registerForActivityResult(
                     new ActivityResultContracts.GetContent(),
-                    uri -> openBackupFileFromUri(uri, false));
+                    uri -> {
+                        if (uri != null) {
+                            openBackupFileFromUri(uri, false);
+                        }
+                    });
 
     @Override
     protected void onCreate(final Bundle savedInstanceState) {
+        EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);
-        binding = DataBindingUtil.setContentView(this, R.layout.activity_import_backup);
-        Activities.setStatusAndNavigationBarColors(this, binding.getRoot());
-        setSupportActionBar(binding.toolbar);
+        AppPreferencesStore.INSTANCE.init(this);
+
+        final ComposeView composeView = new ComposeView(this);
+        setContentView(composeView);
+        ImportBackupHost.attach(
+                composeView,
+                uiState,
+                new ImportBackupActions() {
+                    @Override
+                    public void onBack() {
+                        finish();
+                    }
+
+                    @Override
+                    public void onPickBackupFile() {
+                        openBackup.launch("*/*");
+                    }
+
+                    @Override
+                    public void onSelectBackup(@NonNull BackupFileUiItem item) {
+                        finishOnDialogCancel = false;
+                        currentRestoreDialog = item.getUri();
+                        updateState(
+                                uiState.getValue().getFiles(),
+                                uiState.getValue().isRestoring(),
+                                item,
+                                uiState.getValue().getSnackbarMessage());
+                    }
+
+                    @Override
+                    public void onDismissPasswordDialog() {
+                        currentRestoreDialog = null;
+                        updateState(
+                                uiState.getValue().getFiles(),
+                                uiState.getValue().isRestoring(),
+                                null,
+                                uiState.getValue().getSnackbarMessage());
+                        if (finishOnDialogCancel) {
+                            finish();
+                        }
+                    }
+
+                    @Override
+                    public void onConfirmRestore(
+                            @NonNull BackupFileUiItem item, @NonNull String password) {
+                        currentRestoreDialog = null;
+                        updateState(
+                                uiState.getValue().getFiles(),
+                                uiState.getValue().isRestoring(),
+                                null,
+                                null);
+                        final BackupFile backupFile = backupFileByUri.get(item.getUri());
+                        if (backupFile != null) {
+                            importBackup(backupFile, password, true);
+                        } else {
+                            showSnackbar(getString(R.string.unable_to_restore_backup));
+                        }
+                    }
+
+                    @Override
+                    public void onSnackbarConsumed() {
+                        updateState(
+                                uiState.getValue().getFiles(),
+                                uiState.getValue().isRestoring(),
+                                uiState.getValue().getSelectedForPassword(),
+                                null);
+                    }
+                });
 
         final var workManager = WorkManager.getInstance(this);
         final var imports =
@@ -86,36 +157,41 @@ public class ImportBackupActivity extends ActionBarActivity
                         imports, infos -> Iterables.any(infos, i -> !i.getState().isFinished()));
 
         this.inProgressImport.observe(
-                this, inProgress -> setLoadingState(Boolean.TRUE.equals(inProgress)));
+                this,
+                inProgress ->
+                        updateState(
+                                uiState.getValue().getFiles(),
+                                Boolean.TRUE.equals(inProgress),
+                                uiState.getValue().getSelectedForPassword(),
+                                uiState.getValue().getSnackbarMessage()));
 
         if (savedInstanceState != null) {
-            final var currentWorkRequest = savedInstanceState.getString("current-work-request");
-            if (currentWorkRequest != null) {
-                this.currentWorkRequest = UUID.fromString(currentWorkRequest);
+            final var savedWork = savedInstanceState.getString("current-work-request");
+            if (savedWork != null) {
+                this.currentWorkRequest = UUID.fromString(savedWork);
             }
-            final var currentRestoreDialog = savedInstanceState.getString("current-restore-dialog");
-            if (currentRestoreDialog != null) {
-                this.currentRestoreDialog = Uri.parse(currentRestoreDialog);
+            final var savedDialog = savedInstanceState.getString("current-restore-dialog");
+            if (savedDialog != null) {
+                this.currentRestoreDialog = Uri.parse(savedDialog);
             }
         }
         monitorWorkRequest(this.currentWorkRequest);
-
-        this.backupFileAdapter = new BackupFileAdapter();
-        this.binding.list.setAdapter(this.backupFileAdapter);
-        this.backupFileAdapter.setOnItemClickedListener(this);
         if (this.currentRestoreDialog != null) {
             openBackupFileFromUri(this.currentRestoreDialog, false);
         }
     }
 
-    @Override
-    public boolean onCreateOptionsMenu(final Menu menu) {
-        getMenuInflater().inflate(R.menu.import_backup, menu);
-        final MenuItem openBackup = menu.findItem(R.id.action_open_backup_file);
-        final var inProgress =
-                this.inProgressImport == null ? null : this.inProgressImport.getValue();
-        openBackup.setVisible(!Boolean.TRUE.equals(inProgress));
-        return true;
+    private void updateState(
+            final List<BackupFileUiItem> files,
+            final boolean restoring,
+            final BackupFileUiItem selected,
+            final String snackbar) {
+        uiState.setValue(new ImportBackupUiState(files, restoring, selected, snackbar));
+    }
+
+    private void showSnackbar(final String message) {
+        final var cur = uiState.getValue();
+        updateState(cur.getFiles(), cur.isRestoring(), cur.getSelectedForPassword(), message);
     }
 
     @Override
@@ -163,7 +239,7 @@ public class ImportBackupActivity extends ActionBarActivity
         if (declaredPermission.containsAll(desiredPermission)) {
             requestPermissions.launch(desiredPermission.toArray(new String[0]));
         } else {
-            Log.d(Config.LOGTAG, "Manifest is lacking some desired permission. not requesting");
+            loadBackupFiles();
         }
     }
 
@@ -183,9 +259,13 @@ public class ImportBackupActivity extends ActionBarActivity
         return ImmutableSet.copyOf(permissions);
     }
 
-    @Override
-    public void onStop() {
-        super.onStop();
+    private BackupFileUiItem toUiItem(final BackupFile bf) {
+        backupFileByUri.put(bf.getUri(), bf);
+        final String accountLabel = bf.getHeader().getJid().asBareJid().toString();
+        final String formatted =
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                        .format(new Date(bf.getHeader().getTimestamp()));
+        return new BackupFileUiItem(bf.getUri(), accountLabel, bf.getHeader().getApp(), formatted);
     }
 
     private void loadBackupFiles() {
@@ -195,18 +275,24 @@ public class ImportBackupActivity extends ActionBarActivity
                 new FutureCallback<>() {
                     @Override
                     public void onSuccess(List<BackupFile> files) {
-                        runOnUiThread(() -> backupFileAdapter.setFiles(files));
+                        final List<BackupFileUiItem> items = new ArrayList<>();
+                        if (files != null) {
+                            for (final BackupFile bf : files) {
+                                items.add(toUiItem(bf));
+                            }
+                        }
+                        final var cur = uiState.getValue();
+                        updateState(
+                                items,
+                                cur.isRestoring(),
+                                cur.getSelectedForPassword(),
+                                cur.getSnackbarMessage());
                     }
 
                     @Override
                     public void onFailure(@NonNull Throwable t) {}
                 },
                 ContextCompat.getMainExecutor(getApplication()));
-    }
-
-    @Override
-    public void onClick(final BackupFile backupFile) {
-        showEnterPasswordDialog(backupFile, false);
     }
 
     private void openBackupFileFromUri(final Uri uri, final boolean finishOnCancel) {
@@ -216,21 +302,15 @@ public class ImportBackupActivity extends ActionBarActivity
                 new FutureCallback<>() {
                     @Override
                     public void onSuccess(final BackupFile backupFile) {
-                        if (QuickConversationsService.isQuicksy()) {
-                            if (!backupFile
-                                    .getHeader()
-                                    .getJid()
-                                    .getDomain()
-                                    .equals(Config.QUICKSY_DOMAIN)) {
-                                Snackbar.make(
-                                                binding.coordinator,
-                                                R.string.non_quicksy_backup,
-                                                Snackbar.LENGTH_LONG)
-                                        .show();
-                                return;
-                            }
-                        }
-                        showEnterPasswordDialog(backupFile, finishOnCancel);
+                        final BackupFileUiItem item = toUiItem(backupFile);
+                        finishOnDialogCancel = finishOnCancel;
+                        currentRestoreDialog = backupFile.getUri();
+                        final var cur = uiState.getValue();
+                        updateState(
+                                cur.getFiles(),
+                                cur.isRestoring(),
+                                item,
+                                cur.getSnackbarMessage());
                     }
 
                     @Override
@@ -244,78 +324,16 @@ public class ImportBackupActivity extends ActionBarActivity
 
     private void showBackupThrowable(final Throwable throwable) {
         if (throwable instanceof BackupFileHeader.OutdatedBackupFileVersion) {
-            Snackbar.make(
-                            binding.coordinator,
-                            R.string.outdated_backup_file_format,
-                            Snackbar.LENGTH_LONG)
-                    .show();
+            showSnackbar(getString(R.string.outdated_backup_file_format));
         } else if (throwable instanceof IOException
                 || throwable instanceof IllegalArgumentException) {
-            Snackbar.make(binding.coordinator, R.string.not_a_backup_file, Snackbar.LENGTH_LONG)
-                    .show();
+            showSnackbar(getString(R.string.not_a_backup_file));
         } else if (throwable instanceof SecurityException e) {
             Log.d(Config.LOGTAG, "not able to parse backup file", e);
-            Snackbar.make(
-                            binding.coordinator,
-                            R.string.sharing_application_not_grant_permission,
-                            Snackbar.LENGTH_LONG)
-                    .show();
+            showSnackbar(getString(R.string.sharing_application_not_grant_permission));
+        } else {
+            showSnackbar(getString(R.string.unable_to_restore_backup));
         }
-    }
-
-    private void showEnterPasswordDialog(
-            final BackupFile backupFile, final boolean finishOnCancel) {
-        this.currentRestoreDialog = backupFile.getUri();
-        final DialogEnterPasswordBinding enterPasswordBinding =
-                DataBindingUtil.inflate(
-                        LayoutInflater.from(this), R.layout.dialog_enter_password, null, false);
-        Log.d(Config.LOGTAG, "attempting to import " + backupFile.getUri());
-        enterPasswordBinding.explain.setText(
-                getString(
-                        R.string.enter_password_to_restore,
-                        backupFile.getHeader().getJid().toString()));
-        final MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this);
-        builder.setView(enterPasswordBinding.getRoot());
-        builder.setTitle(R.string.enter_password);
-        builder.setNegativeButton(
-                R.string.cancel,
-                (dialog, which) -> {
-                    this.currentRestoreDialog = null;
-                    if (finishOnCancel) {
-                        finish();
-                    }
-                });
-        builder.setPositiveButton(R.string.restore, null);
-        builder.setCancelable(false);
-        final AlertDialog dialog = builder.create();
-        dialog.setOnShowListener((d) -> onDialogShow(backupFile, d, enterPasswordBinding));
-        dialog.show();
-    }
-
-    private void onDialogShow(
-            final BackupFile backupFile,
-            final DialogInterface d,
-            final DialogEnterPasswordBinding enterPasswordBinding) {
-        if (d instanceof AlertDialog alertDialog) {
-            alertDialog
-                    .getButton(DialogInterface.BUTTON_POSITIVE)
-                    .setOnClickListener(v -> onRestoreClick(backupFile, d, enterPasswordBinding));
-        }
-    }
-
-    private void onRestoreClick(
-            final BackupFile backupFile,
-            final DialogInterface d,
-            final DialogEnterPasswordBinding enterPasswordBinding) {
-        final String password = enterPasswordBinding.accountPassword.getEditableText().toString();
-        if (password.isEmpty()) {
-            enterPasswordBinding.accountPasswordLayout.setError(
-                    getString(R.string.please_enter_password));
-            return;
-        }
-
-        importBackup(backupFile, password, enterPasswordBinding.includeKeys.isChecked());
-        d.dismiss();
     }
 
     private void importBackup(
@@ -346,6 +364,7 @@ public class ImportBackupActivity extends ActionBarActivity
         workInfoLiveData.observe(
                 this,
                 workInfo -> {
+                    if (workInfo == null) return;
                     final var state = workInfo.getState();
                     if (state.isFinished()) {
                         this.currentWorkRequest = null;
@@ -356,29 +375,16 @@ public class ImportBackupActivity extends ActionBarActivity
                                 ImportBackupWorker.Reason.valueOfOrGeneric(
                                         data.getString("reason"));
                         switch (reason) {
-                            case DECRYPTION_FAILED -> onBackupDecryptionFailed();
-                            case ACCOUNT_ALREADY_EXISTS -> onAccountAlreadySetup();
-                            default -> onBackupRestoreFailed();
+                            case DECRYPTION_FAILED ->
+                                    showSnackbar(getString(R.string.unable_to_decrypt_backup));
+                            case ACCOUNT_ALREADY_EXISTS ->
+                                    showSnackbar(getString(R.string.account_already_setup));
+                            default -> showSnackbar(getString(R.string.unable_to_restore_backup));
                         }
                     } else if (state == WorkInfo.State.SUCCEEDED) {
                         onBackupRestored();
                     }
                 });
-    }
-
-    private void setLoadingState(final boolean loadingState) {
-        Log.d(Config.LOGTAG, "setLoadingState(" + loadingState + ")");
-        binding.coordinator.setVisibility(loadingState ? View.GONE : View.VISIBLE);
-        binding.inProgress.setVisibility(loadingState ? View.VISIBLE : View.GONE);
-        setTitle(loadingState ? R.string.restoring_backup : R.string.restore_backup);
-        Activities.setStatusAndNavigationBarColors(this, binding.getRoot());
-        configureActionBar(getSupportActionBar(), !loadingState);
-        invalidateOptionsMenu();
-    }
-
-    private void onAccountAlreadySetup() {
-        Snackbar.make(binding.coordinator, R.string.account_already_setup, Snackbar.LENGTH_LONG)
-                .show();
     }
 
     private void onBackupRestored() {
@@ -389,24 +395,5 @@ public class ImportBackupActivity extends ActionBarActivity
                         | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();
-    }
-
-    private void onBackupDecryptionFailed() {
-        Snackbar.make(binding.coordinator, R.string.unable_to_decrypt_backup, Snackbar.LENGTH_LONG)
-                .show();
-    }
-
-    private void onBackupRestoreFailed() {
-        Snackbar.make(binding.coordinator, R.string.unable_to_restore_backup, Snackbar.LENGTH_LONG)
-                .show();
-    }
-
-    @Override
-    public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == R.id.action_open_backup_file) {
-            this.openBackup.launch("*/*");
-            return true;
-        }
-        return super.onOptionsItemSelected(item);
     }
 }
