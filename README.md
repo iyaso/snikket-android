@@ -1,5 +1,7 @@
 # Snikket Android Client
 
+![Snikket Android](docs/screenshots/hero-banner.jpeg)
+
 A modernized **Jetpack Compose** Android client for [Snikket](https://snikket.org/) and XMPP servers, focused on simplicity, speed, and automatic end-to-end encryption.
 
 Based on [Conversations](https://conversations.im/) by Daniel Gultsch and the upstream [Snikket Android](https://github.com/snikket-im/snikket-android) client.
@@ -19,22 +21,6 @@ Based on [Conversations](https://conversations.im/) by Daniel Gultsch and the up
   - Invite a Friend (high-contrast QR card, copyable link, contact QR fallback)
   - Restore Backup (`.ceb` file picker, password dialog, progress view)
   - Share-to-Chat sheet & QR scanner overlay
-
----
-
-## Screenshots
-
-| Welcome | Invite & Account Setup | Chats |
-| :---: | :---: | :---: |
-| ![Welcome](docs/screenshots/welcome.png) | ![Onboarding Auth](docs/screenshots/onboarding-auth.png) | ![Chats](docs/screenshots/chats.png) |
-
-| Chat (Dark) | Voice & Video Call | Invite a Friend |
-| :---: | :---: | :---: |
-| ![Chat](docs/screenshots/chat.png) | ![Call](docs/screenshots/call.png) | ![Invite a Friend](docs/screenshots/invite.png) |
-
-| Settings | Restore Backup | Share to Chat |
-| :---: | :---: | :---: |
-| ![Settings](docs/screenshots/settings.png) | ![Restore Backup](docs/screenshots/backup.png) | ![Share to Chat](docs/screenshots/share.png) |
 
 ---
 
