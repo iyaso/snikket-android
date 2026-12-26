@@ -19,6 +19,9 @@ plugins {
 val abiCodes = mapOf("armeabi-v7a" to 1, "x86" to 2, "x86_64" to 3, "arm64-v8a" to 4)
 val appVersionCode = 42167
 val appVersionName = "3.0.0"
+val updateManifestUrl = providers.gradleProperty("snikket.updateManifestUrl")
+    .orElse("https://github.com/iyaso/snikket-android/releases/latest/download/update.json")
+    .get()
 
 base {
     archivesName.set("Snikket-$appVersionName")
@@ -56,6 +59,8 @@ android {
         val appName = "Snikket"
         resValue("string", "app_name", appName)
         buildConfigField("String", "APP_NAME", "\"$appName\"")
+        buildConfigField("int", "BASE_VERSION_CODE", "$appVersionCode")
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -93,12 +98,14 @@ android {
             dimension = "distribution"
             versionNameSuffix = "+playstore"
             buildConfigField("boolean", "CONTACTS_INTEGRATION", "false")
+            buildConfigField("boolean", "SELF_UPDATE_ENABLED", "false")
         }
 
         create("free") {
             dimension = "distribution"
             versionNameSuffix = "+free"
             buildConfigField("boolean", "CONTACTS_INTEGRATION", "true")
+            buildConfigField("boolean", "SELF_UPDATE_ENABLED", "true")
         }
     }
 

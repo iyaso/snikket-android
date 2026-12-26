@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.AlertDialog
@@ -71,6 +72,8 @@ import eu.siacs.conversations.data.ThemeMode
 import eu.siacs.conversations.entities.Account
 import eu.siacs.conversations.ui.compose.components.SnikketAvatar
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
+import eu.siacs.conversations.update.AppUpdateController
+import eu.siacs.conversations.update.AppUpdateState
 
 @Composable
 fun SettingsScreen(
@@ -85,11 +88,13 @@ fun SettingsScreen(
     val context = LocalContext.current
     val prefs by AppPreferencesStore.state.collectAsStateWithLifecycle()
     val accounts by SnikketRepository.accountsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val updateState by AppUpdateController.state.collectAsStateWithLifecycle()
     val primaryAccount = accounts.firstOrNull { it.isOnline } ?: accounts.firstOrNull()
 
     SettingsScreenContent(
         account = primaryAccount,
         prefs = prefs,
+        isCheckingUpdates = updateState is AppUpdateState.Checking,
         onBack = onBack,
         onInviteFriend = onInviteFriend,
         onUpdateDisplayName = { SnikketRepository.updateDisplayName(it) },
@@ -105,6 +110,7 @@ fun SettingsScreen(
         onOpenLegacyAdvancedSettings = onOpenLegacyAdvancedSettings,
         onOpenManageAccounts = onOpenManageAccounts,
         onOpenBackupImport = onOpenBackupImport,
+        onCheckForUpdates = { AppUpdateController.checkForUpdates(context, manual = true) },
         onSignOut = {
             SnikketRepository.signOutCurrentAccount()
             onSignedOut()
@@ -118,6 +124,7 @@ fun SettingsScreen(
 fun SettingsScreenContent(
     account: AccountUi?,
     prefs: AppPreferencesState,
+    isCheckingUpdates: Boolean = false,
     onBack: () -> Unit,
     onInviteFriend: () -> Unit,
     onUpdateDisplayName: (String) -> Unit,
@@ -133,6 +140,7 @@ fun SettingsScreenContent(
     onOpenLegacyAdvancedSettings: () -> Unit,
     onOpenManageAccounts: () -> Unit,
     onOpenBackupImport: () -> Unit,
+    onCheckForUpdates: () -> Unit = {},
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -360,6 +368,32 @@ fun SettingsScreenContent(
                             )
                         }
                     }
+                }
+            }
+
+            // App Updates
+            item(key = "updates") {
+                SettingsSectionCard(title = "App Updates") {
+                    ListItem(
+                        headlineContent = { Text("Check for updates") },
+                        supportingContent = {
+                            Text(
+                                if (isCheckingUpdates) {
+                                    "Checking for new releases..."
+                                } else {
+                                    "Current version: ${BuildConfig.VERSION_NAME}"
+                                },
+                            )
+                        },
+                        leadingContent = {
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                        modifier = Modifier.clickable(enabled = !isCheckingUpdates, onClick = onCheckForUpdates),
+                    )
                 }
             }
 

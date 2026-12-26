@@ -29,6 +29,7 @@ import eu.siacs.conversations.ui.ManageAccountActivity
 import eu.siacs.conversations.ui.ScanActivity
 import eu.siacs.conversations.ui.StartConversationActivity
 import eu.siacs.conversations.ui.activity.SettingsActivity
+import eu.siacs.conversations.update.AppUpdateController
 
 /**
  * Single-activity Jetpack Compose entry point for Snikket, hosting Navigation 3
@@ -140,6 +141,11 @@ class SnikketMainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         XmppServiceConnector.bind(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppUpdateController.onAppResumed(this)
     }
 
     override fun onStop() {

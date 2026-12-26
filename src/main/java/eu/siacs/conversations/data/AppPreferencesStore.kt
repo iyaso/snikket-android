@@ -162,4 +162,29 @@ object AppPreferencesStore {
             .putBoolean(AppSettings.SHOW_CONNECTION_OPTIONS, enabled)
             .apply()
     }
+
+    private const val KEY_SNOOZED_UPDATE_VERSION_CODE = "snikket_snoozed_update_version_code"
+    private const val KEY_LAST_UPDATE_CHECK_MS = "snikket_last_update_check_ms"
+
+    fun getSnoozedUpdateVersionCode(context: Context): Int =
+        PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+            .getInt(KEY_SNOOZED_UPDATE_VERSION_CODE, 0)
+
+    fun setSnoozedUpdateVersionCode(context: Context, versionCode: Int) {
+        PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+            .edit()
+            .putInt(KEY_SNOOZED_UPDATE_VERSION_CODE, versionCode)
+            .apply()
+    }
+
+    fun getLastUpdateCheckEpochMs(context: Context): Long =
+        PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+            .getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
+
+    fun setLastUpdateCheckEpochMs(context: Context, epochMs: Long) {
+        PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+            .edit()
+            .putLong(KEY_LAST_UPDATE_CHECK_MS, epochMs)
+            .apply()
+    }
 }

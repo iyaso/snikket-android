@@ -112,4 +112,11 @@
 -keepclasseswithmembers class eu.siacs.conversations.ui.compose.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class eu.siacs.conversations.update.**$$serializer { *; }
+-keepclassmembers class eu.siacs.conversations.update.** {
+    *** Companion;
+}
+-keepclasseswithmembers class eu.siacs.conversations.update.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
 

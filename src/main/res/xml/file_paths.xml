@@ -21,4 +21,7 @@
     <cache-path
         name="camera"
         path="Camera/"/>
+    <cache-path
+        name="updates"
+        path="updates/"/>
 </paths>

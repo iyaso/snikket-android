@@ -30,6 +30,8 @@ import eu.siacs.conversations.ui.compose.onboarding.OnboardingViewModel
 import eu.siacs.conversations.ui.compose.search.GlobalSearchScreen
 import eu.siacs.conversations.ui.compose.settings.SettingsScreen
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
+import eu.siacs.conversations.ui.compose.update.AppUpdateOverlay
+import eu.siacs.conversations.update.AppUpdateController
 import kotlinx.serialization.Serializable
 
 private const val NAV_ENTER_DURATION_MS = 220
@@ -122,6 +124,10 @@ fun SnikketNavApp(
                 backStack.removeLastOrNull()
             }
         }
+    }
+
+    LaunchedEffect(Unit) {
+        AppUpdateController.checkForUpdates(context, manual = false)
     }
 
     LaunchedEffect(initialConversationUuid, isLoggedIn) {
@@ -261,5 +267,6 @@ fun SnikketNavApp(
                 }
             },
         )
+        AppUpdateOverlay()
     }
 }
