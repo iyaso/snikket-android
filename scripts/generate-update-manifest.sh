@@ -101,6 +101,16 @@ if not apk_files:
 known_abis = ["arm64-v8a", "armeabi-v7a", "x86_64", "x86", "universal"]
 apks = {}
 
+# When a single universal APK is built, normalize its release filename to snikket-<version>.apk
+if len(apk_files) == 1:
+    single_path = apk_files[0]
+    short_name = f"snikket-{version_name}.apk"
+    short_path = os.path.join(apk_dir, short_name)
+    if os.path.basename(single_path) != short_name and not os.path.exists(short_path):
+        import shutil
+        shutil.copy2(single_path, short_path)
+    apk_files = [short_path]
+
 for path in apk_files:
     filename = os.path.basename(path)
     matched_abi = None
