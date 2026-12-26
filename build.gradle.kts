@@ -67,7 +67,7 @@ android {
     splits {
         abi {
             isUniversalApk = true
-            isEnable = true
+            isEnable = false
             reset()
             include(*abiCodes.keys.toTypedArray())
         }
