@@ -1,5 +1,6 @@
 package eu.siacs.conversations.ui.compose.onboarding
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -149,6 +150,12 @@ fun OnboardingContent(
     onDismissCaptcha: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    BackHandler(enabled = state.step != OnboardingStep.WELCOME) {
+        if (!state.isResolvingInvite && !state.isConnecting) {
+            onBackToWelcome()
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,

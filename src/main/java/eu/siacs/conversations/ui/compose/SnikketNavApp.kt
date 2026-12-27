@@ -38,6 +38,12 @@ import kotlinx.serialization.Serializable
 private const val NAV_ENTER_DURATION_MS = 220
 private const val NAV_EXIT_DURATION_MS = 180
 
+private fun navContentTransform(): ContentTransform =
+    ContentTransform(
+        targetContentEnter = fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS)),
+        initialContentExit = fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS)),
+    )
+
 @Serializable
 sealed interface SnikketRoute : NavKey {
     @Serializable
@@ -147,18 +153,9 @@ fun SnikketNavApp(
         NavDisplay(
             backStack = backStack,
             onBack = { popBack() },
-            transitionSpec = {
-                ContentTransform(
-                    targetContentEnter = fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS)),
-                    initialContentExit = fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS)),
-                )
-            },
-            popTransitionSpec = {
-                ContentTransform(
-                    targetContentEnter = fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS)),
-                    initialContentExit = fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS)),
-                )
-            },
+            transitionSpec = { navContentTransform() },
+            popTransitionSpec = { navContentTransform() },
+            predictivePopTransitionSpec = { navContentTransform() },
             entryProvider = entryProvider {
                 entry<SnikketRoute.Onboarding> {
                     val vm: OnboardingViewModel = viewModel()
