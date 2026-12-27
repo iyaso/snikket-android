@@ -124,6 +124,14 @@ fun ChatScreen(
         }
     }
 
+    LaunchedEffect(state.audioPlaybackError) {
+        val err = state.audioPlaybackError
+        if (err != null) {
+            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+            viewModel.clearAudioPlaybackError()
+        }
+    }
+
     ChatScreenContent(
         state = state,
         onBack = onBack,
@@ -422,10 +430,13 @@ fun ChatScreenContent(
                         if (showDateHeader) {
                             DateHeaderPill(label = message.dateLabel)
                         }
+                        val isPlaying = state.playingAudioUuid == message.uuid
                         MessageBubbleItem(
                             message = message,
                             isGroup = chat?.isGroup == true,
-                            isPlayingAudio = state.playingAudioUuid == message.uuid,
+                            isPlayingAudio = isPlaying,
+                            audioPositionMs = if (isPlaying) state.playingAudioPositionMs else 0L,
+                            audioDurationOverrideMs = if (isPlaying) state.playingAudioDurationMs else 0L,
                             onReply = { onReply(message) },
                             onLongPress = { selectedMessage = message },
                             onToggleReaction = { emoji -> onToggleReaction(message.uuid, emoji) },

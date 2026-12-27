@@ -1,6 +1,7 @@
 package eu.siacs.conversations.ui.compose.chat
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.FileInputStream
 
 @Immutable
 data class ChatScreenUiState(
@@ -34,6 +36,9 @@ data class ChatScreenUiState(
     val isRecordingVoice: Boolean = false,
     val recordingSeconds: Int = 0,
     val playingAudioUuid: String? = null,
+    val playingAudioPositionMs: Long = 0L,
+    val playingAudioDurationMs: Long = 0L,
+    val audioPlaybackError: String? = null,
 )
 
 class ChatViewModel(private val conversationUuid: String) : ViewModel() {
@@ -45,6 +50,8 @@ class ChatViewModel(private val conversationUuid: String) : ViewModel() {
     private var recordingFile: File? = null
     private var recordingTimerJob: Job? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var playbackProgressJob: Job? = null
+    private var pendingPlayAudioUuid: String? = null
 
     init {
         viewModelScope.launch {
@@ -63,6 +70,14 @@ class ChatViewModel(private val conversationUuid: String) : ViewModel() {
                 }
                 if (chat != null && chat.unreadCount > 0) {
                     SnikketRepository.markRead(conversationUuid)
+                }
+                val pendingUuid = pendingPlayAudioUuid
+                if (pendingUuid != null) {
+                    val readyMsg = messages.firstOrNull { it.uuid == pendingUuid && it.filePath != null }
+                    if (readyMsg != null) {
+                        pendingPlayAudioUuid = null
+                        startAudioPlayback(readyMsg)
+                    }
                 }
             }
         }
@@ -225,37 +240,150 @@ class ChatViewModel(private val conversationUuid: String) : ViewModel() {
     }
 
     fun toggleAudioPlayback(message: MessageUi) {
-        val path = message.filePath ?: return
         if (_uiState.value.playingAudioUuid == message.uuid) {
             stopAudioPlayback()
             return
         }
+        val path = message.filePath
+        if (path == null) {
+            if (message.isDownloading) {
+                pendingPlayAudioUuid = message.uuid
+                return
+            }
+            if (message.canDownload) {
+                pendingPlayAudioUuid = message.uuid
+                val started = SnikketRepository.downloadFile(conversationUuid, message.uuid)
+                if (!started) {
+                    pendingPlayAudioUuid = null
+                    _uiState.update { it.copy(audioPlaybackError = "Unable to download voice message") }
+                }
+            } else {
+                _uiState.update { it.copy(audioPlaybackError = "Voice message file is unavailable") }
+            }
+            return
+        }
+        pendingPlayAudioUuid = null
+        startAudioPlayback(message)
+    }
+
+    fun clearAudioPlaybackError() {
+        _uiState.update { it.copy(audioPlaybackError = null) }
+    }
+
+    private fun startAudioPlayback(message: MessageUi) {
+        val path = message.filePath ?: return
+        val file = File(path)
+        if (!file.exists() || !file.canRead()) {
+            if (message.canDownload) {
+                pendingPlayAudioUuid = message.uuid
+                SnikketRepository.downloadFile(conversationUuid, message.uuid)
+            } else {
+                _uiState.update { it.copy(audioPlaybackError = "Voice message file is unavailable") }
+            }
+            return
+        }
         stopAudioPlayback()
+        val player = MediaPlayer()
+        mediaPlayer = player
+        _uiState.update {
+            it.copy(
+                playingAudioUuid = message.uuid,
+                playingAudioPositionMs = 0L,
+                playingAudioDurationMs = message.audioDurationMs,
+                audioPlaybackError = null,
+            )
+        }
         try {
-            val player = MediaPlayer().apply {
-                setDataSource(path)
-                prepare()
-                setOnCompletionListener {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            try {
+                FileInputStream(file).use { fis ->
+                    player.setDataSource(fis.fd)
+                }
+            } catch (_: Exception) {
+                player.setDataSource(path)
+            }
+            player.setOnPreparedListener { prepared ->
+                if (mediaPlayer !== prepared) {
+                    runCatching { prepared.release() }
+                    return@setOnPreparedListener
+                }
+                val actualDurationMs = prepared.duration.toLong().takeIf { it > 0L }
+                    ?: message.audioDurationMs
+                _uiState.update {
+                    it.copy(
+                        playingAudioUuid = message.uuid,
+                        playingAudioPositionMs = 0L,
+                        playingAudioDurationMs = actualDurationMs,
+                    )
+                }
+                try {
+                    prepared.start()
+                    playbackProgressJob?.cancel()
+                    playbackProgressJob = viewModelScope.launch {
+                        while (mediaPlayer === prepared) {
+                            val playing = runCatching { prepared.isPlaying }.getOrDefault(false)
+                            if (!playing) break
+                            val pos = runCatching { prepared.currentPosition.toLong() }.getOrDefault(0L)
+                            _uiState.update { state ->
+                                if (state.playingAudioUuid == message.uuid) {
+                                    state.copy(playingAudioPositionMs = pos.coerceAtLeast(0L))
+                                } else {
+                                    state
+                                }
+                            }
+                            delay(150L)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(Config.LOGTAG, "Could not start audio playback", e)
+                    stopAudioPlayback("Could not play voice message")
+                }
+            }
+            player.setOnCompletionListener { completed ->
+                if (mediaPlayer === completed) {
                     stopAudioPlayback()
                 }
-                start()
             }
-            mediaPlayer = player
-            _uiState.update { it.copy(playingAudioUuid = message.uuid) }
+            player.setOnErrorListener { failed, what, extra ->
+                Log.w(Config.LOGTAG, "MediaPlayer error (what=$what, extra=$extra) for $path")
+                if (mediaPlayer === failed) {
+                    stopAudioPlayback("Could not play voice message")
+                }
+                true
+            }
+            player.prepareAsync()
         } catch (e: Exception) {
-            Log.w(Config.LOGTAG, "Could not play audio message", e)
-            stopAudioPlayback()
+            Log.w(Config.LOGTAG, "Could not play audio message: $path", e)
+            stopAudioPlayback("Could not play voice message")
         }
     }
 
-    private fun stopAudioPlayback() {
-        try {
-            mediaPlayer?.stop()
-        } catch (_: Exception) {
-        }
-        mediaPlayer?.release()
+    private fun stopAudioPlayback(errorMessage: String? = null) {
+        playbackProgressJob?.cancel()
+        playbackProgressJob = null
+        val player = mediaPlayer
         mediaPlayer = null
-        _uiState.update { it.copy(playingAudioUuid = null) }
+        if (player != null) {
+            runCatching {
+                if (player.isPlaying) {
+                    player.stop()
+                }
+            }
+            runCatching { player.release() }
+        }
+        _uiState.update {
+            it.copy(
+                playingAudioUuid = null,
+                playingAudioPositionMs = 0L,
+                playingAudioDurationMs = 0L,
+                audioPlaybackError = errorMessage ?: it.audioPlaybackError,
+            )
+        }
     }
 
     override fun onCleared() {

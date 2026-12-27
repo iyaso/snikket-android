@@ -1389,8 +1389,8 @@ public class FileBackend {
     }
 
     private int getMediaRuntime(final File file) {
+        final MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
         try {
-            final MediaMetadataRetriever mediaMetadataRetriever = new MediaMetadataRetriever();
             mediaMetadataRetriever.setDataSource(file.toString());
             final String value =
                     mediaMetadataRetriever.extractMetadata(
@@ -1401,6 +1401,11 @@ public class FileBackend {
             return Integer.parseInt(value);
         } catch (final Exception e) {
             return 0;
+        } finally {
+            try {
+                mediaMetadataRetriever.release();
+            } catch (final Exception ignored) {
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package eu.siacs.conversations.data
 
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.text.format.DateUtils
 import android.util.Log
@@ -11,6 +12,8 @@ import eu.siacs.conversations.entities.Conversation
 import eu.siacs.conversations.entities.Conversational
 import eu.siacs.conversations.entities.Message
 import eu.siacs.conversations.entities.Reaction
+import eu.siacs.conversations.entities.RtpSessionStatus
+import eu.siacs.conversations.entities.Transferable
 import eu.siacs.conversations.services.CallIntegrationConnectionService
 import eu.siacs.conversations.services.XmppConnectionService
 import eu.siacs.conversations.ui.RtpSessionActivity
@@ -29,16 +32,20 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Clean Kotlin repository wrapping [XmppConnectionService] with reactive Flows and
  * silent automatic OMEMO encryption handling.
  */
 object SnikketRepository {
+
+    private val audioDurationCache = ConcurrentHashMap<String, Long>()
 
     val accountsFlow: Flow<List<AccountUi>> = combine(
         XmppServiceConnector.service,
@@ -345,6 +352,20 @@ object SnikketRepository {
         svc.attachFileToConversation(conversation, uri, null)
     }
 
+    fun downloadFile(conversationUuid: String, messageUuid: String): Boolean {
+        val svc = XmppServiceConnector.service.value ?: return false
+        val conversation = svc.findConversationByUuid(conversationUuid) ?: return false
+        val message = conversation.findMessageWithUuid(messageUuid) ?: return false
+        return try {
+            svc.httpConnectionManager.createNewDownloadConnection(message, true)
+            XmppServiceConnector.notifyLocalChange()
+            true
+        } catch (e: Exception) {
+            Log.w(Config.LOGTAG, "Could not start file download", e)
+            false
+        }
+    }
+
     fun markRead(conversationUuid: String) {
         val svc = XmppServiceConnector.service.value ?: return
         val conversation = svc.findConversationByUuid(conversationUuid) ?: return
@@ -507,6 +528,7 @@ object SnikketRepository {
                 conv.populateWithMessages(msgs)
                 val convTitle = conv.name.toString()
                 for (m in msgs) {
+                    if (m.type == Message.TYPE_RTP_SESSION) continue
                     val body = m.body ?: continue
                     if (body.contains(trimmed, ignoreCase = true)) {
                         results.add(
@@ -573,14 +595,23 @@ object SnikketRepository {
             isTyping -> "typing…"
             draft != null -> draft
             latest == null || latest.uuid == null -> ""
-            latest.type == Message.TYPE_RTP_SESSION -> "Voice/Video call"
+            latest.type == Message.TYPE_RTP_SESSION -> {
+                val rtp = RtpSessionStatus.of(latest.body)
+                val received = latest.status == Message.STATUS_RECEIVED
+                when {
+                    received && !rtp.successful -> "Missed call"
+                    received -> "Incoming call"
+                    else -> "Outgoing call"
+                }
+            }
             latest.type == Message.TYPE_IMAGE -> "Photo"
             latest.type == Message.TYPE_FILE || latest.type == Message.TYPE_PRIVATE_FILE -> {
                 val mime = latest.mimeType.orEmpty()
                 when {
                     mime.startsWith("image/") -> "Photo"
                     mime.startsWith("video/") -> "Video"
-                    mime.startsWith("audio/") -> "Voice message"
+                    mime.startsWith("audio/") ||
+                        (mime == "application/ogg" && (latest.fileParams?.runtime ?: 0) > 0) -> "Voice message"
                     else -> "File"
                 }
             }
@@ -665,17 +696,54 @@ object SnikketRepository {
                 isSameDay(msg.timeSent, next.timeSent)
 
             val file: File? = runCatching {
-                if (msg.isFileOrImage) svc.fileBackend.getFile(msg) else null
+                if (msg.isFileOrImage || msg.relativeFilePath != null) svc.fileBackend.getFile(msg) else null
             }.getOrNull()
-            val fileExistsPath = file?.takeIf { it.exists() }?.absolutePath
+            val existingFile = file?.takeIf { it.exists() && it.length() > 0L }
+            val fileExistsPath = existingFile?.absolutePath
             val mime = msg.mimeType
+            val fileParams = msg.fileParams
+            val isCallEvent = msg.type == Message.TYPE_RTP_SESSION
             val isImage = msg.type == Message.TYPE_IMAGE || mime?.startsWith("image/") == true
             val isVideo = mime?.startsWith("video/") == true
-            val isAudio = mime?.startsWith("audio/") == true
+            val isAudio = !isCallEvent && (
+                mime?.startsWith("audio/") == true ||
+                    (msg.isFileOrImage && !isImage && !isVideo && (fileParams?.runtime ?: 0) > 0) ||
+                    (mime == "application/ogg" && !isVideo)
+                )
             val isFile = msg.isFileOrImage && !isImage && !isVideo && !isAudio
 
+            val transferableStatus = msg.transferable?.status
+            val isDownloading = transferableStatus == Transferable.STATUS_DOWNLOADING ||
+                transferableStatus == Transferable.STATUS_CHECKING
+            val canDownload = fileExistsPath == null &&
+                (msg.hasFileOnRemoteHost() || msg.treatAsDownloadable())
+
+            val rawDurationMs = fileParams?.runtime?.toLong() ?: 0L
+            val resolvedAudioDurationMs = if (isAudio) {
+                if (rawDurationMs > 0L) {
+                    rawDurationMs
+                } else if (existingFile != null) {
+                    probeAudioDurationMs(existingFile)
+                } else {
+                    0L
+                }
+            } else {
+                0L
+            }
+
             val rawBody = msg.body.orEmpty()
-            val (quotedBody, cleanBody) = extractQuote(rawBody)
+            val (callSuccessful, callDurationMs, quotedBody, cleanBody) = if (isCallEvent) {
+                val rtp = RtpSessionStatus.of(rawBody)
+                val label = formatCallEventLabel(
+                    isOutgoing = isOutgoing,
+                    successful = rtp.successful,
+                    durationMs = rtp.duration,
+                )
+                CallEventFields(rtp.successful, rtp.duration, null, label)
+            } else {
+                val (q, c) = extractQuote(rawBody)
+                CallEventFields(false, 0L, q, c)
+            }
 
             val agg = Reaction.aggregated(msg.reactions)
             val reactionGroups = agg.reactions.map { entry ->
@@ -702,15 +770,19 @@ object SnikketRepository {
                     isEncrypted = msg.encryption == Message.ENCRYPTION_AXOLOTL ||
                         msg.encryption == Message.ENCRYPTION_DECRYPTED,
                     isStatusMessage = msg.type == Message.TYPE_STATUS,
-                    isCallEvent = msg.type == Message.TYPE_RTP_SESSION,
+                    isCallEvent = isCallEvent,
                     isImage = isImage,
                     isVideo = isVideo,
                     isAudio = isAudio,
                     isFile = isFile,
                     mimeType = mime,
                     filePath = fileExistsPath,
-                    fileSize = msg.fileParams?.size ?: (file?.length() ?: 0L),
-                    audioDurationMs = msg.fileParams?.runtime?.toLong() ?: 0L,
+                    fileSize = fileParams?.size ?: (existingFile?.length() ?: 0L),
+                    audioDurationMs = resolvedAudioDurationMs,
+                    isDownloading = isDownloading,
+                    canDownload = canDownload,
+                    callSuccessful = callSuccessful,
+                    callDurationMs = callDurationMs,
                     quotedAuthor = null,
                     quotedBody = quotedBody,
                     reactions = reactionGroups,
@@ -721,6 +793,76 @@ object SnikketRepository {
             )
         }
         return result
+    }
+
+    private data class CallEventFields(
+        val successful: Boolean,
+        val durationMs: Long,
+        val quotedBody: String?,
+        val cleanBody: String,
+    )
+
+    private fun probeAudioDurationMs(file: File): Long {
+        val key = "${file.absolutePath}:${file.lastModified()}:${file.length()}"
+        audioDurationCache[key]?.let { return it }
+        val retriever = MediaMetadataRetriever()
+        val duration = try {
+            try {
+                FileInputStream(file).use { fis ->
+                    retriever.setDataSource(fis.fd)
+                }
+            } catch (_: Exception) {
+                retriever.setDataSource(file.absolutePath)
+            }
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()
+                ?.coerceAtLeast(0L)
+                ?: 0L
+        } catch (_: Exception) {
+            0L
+        } finally {
+            runCatching { retriever.release() }
+        }
+        if (duration > 0L) {
+            if (audioDurationCache.size > 512) {
+                audioDurationCache.clear()
+            }
+            audioDurationCache[key] = duration
+        }
+        return duration
+    }
+
+    private fun formatCallEventLabel(
+        isOutgoing: Boolean,
+        successful: Boolean,
+        durationMs: Long,
+    ): String {
+        val formattedDuration = if (durationMs > 0L) formatCallDuration(durationMs) else null
+        return if (isOutgoing) {
+            when {
+                formattedDuration != null -> "Outgoing call · $formattedDuration"
+                successful -> "Outgoing call"
+                else -> "Unanswered call"
+            }
+        } else {
+            when {
+                formattedDuration != null -> "Incoming call · $formattedDuration"
+                successful -> "Incoming call"
+                else -> "Missed call"
+            }
+        }
+    }
+
+    private fun formatCallDuration(durationMs: Long): String {
+        val totalSeconds = ((durationMs + 500L) / 1000L).coerceAtLeast(1L)
+        val hours = totalSeconds / 3600L
+        val minutes = (totalSeconds % 3600L) / 60L
+        val seconds = totalSeconds % 60L
+        return when {
+            hours > 0L -> String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+            minutes > 0L -> String.format(Locale.US, "%d:%02d", minutes, seconds)
+            else -> "${seconds}s"
+        }
     }
 
     private fun extractQuote(body: String): Pair<String?, String> {

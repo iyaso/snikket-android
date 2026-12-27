@@ -26,15 +26,20 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CallMade
+import androidx.compose.material.icons.automirrored.rounded.CallMissed
+import androidx.compose.material.icons.automirrored.rounded.CallMissedOutgoing
+import androidx.compose.material.icons.automirrored.rounded.CallReceived
 import androidx.compose.material.icons.automirrored.rounded.Reply
-import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -76,6 +81,8 @@ fun MessageBubbleItem(
     message: MessageUi,
     isGroup: Boolean,
     isPlayingAudio: Boolean,
+    audioPositionMs: Long = 0L,
+    audioDurationOverrideMs: Long = 0L,
     onReply: () -> Unit,
     onLongPress: () -> Unit,
     onToggleReaction: (String) -> Unit,
@@ -89,7 +96,13 @@ fun MessageBubbleItem(
         return
     }
     if (message.isCallEvent) {
-        CallEventPill(text = message.body.ifBlank { "Voice / Video call" }, time = message.formattedTime, modifier = modifier)
+        CallEventPill(
+            text = message.body.ifBlank { if (message.isOutgoing) "Outgoing call" else "Incoming call" },
+            time = message.formattedTime,
+            isOutgoing = message.isOutgoing,
+            isSuccessful = message.callSuccessful,
+            modifier = modifier,
+        )
         return
     }
 
@@ -197,7 +210,7 @@ fun MessageBubbleItem(
                                 onRetryFailed()
                             } else if ((message.isImage || message.isVideo) && message.filePath != null) {
                                 onMediaClick(message.uuid)
-                            } else if (message.isAudio && message.filePath != null) {
+                            } else if (message.isAudio && (message.filePath != null || message.canDownload || message.isDownloading)) {
                                 onAudioToggle()
                             }
                         },
@@ -301,9 +314,17 @@ fun MessageBubbleItem(
                         }
 
                         message.isAudio -> {
+                            val effectiveDurationMs = if (isPlayingAudio && audioDurationOverrideMs > 0L) {
+                                audioDurationOverrideMs
+                            } else {
+                                message.audioDurationMs
+                            }
                             VoiceNoteContent(
                                 isPlaying = isPlayingAudio,
-                                durationMs = message.audioDurationMs,
+                                isDownloading = message.isDownloading,
+                                needsDownload = message.filePath == null && message.canDownload,
+                                durationMs = effectiveDurationMs,
+                                positionMs = if (isPlayingAudio) audioPositionMs else 0L,
                                 contentColor = contentColor,
                                 accentColor = if (message.isOutgoing) Color.White else MaterialTheme.colorScheme.primary,
                                 onTogglePlay = onAudioToggle,
@@ -410,12 +431,25 @@ fun MessageBubbleItem(
 @Composable
 private fun VoiceNoteContent(
     isPlaying: Boolean,
+    isDownloading: Boolean,
+    needsDownload: Boolean,
     durationMs: Long,
+    positionMs: Long,
     contentColor: Color,
     accentColor: Color,
     onTogglePlay: () -> Unit,
 ) {
     val bars = remember { listOf(10, 18, 26, 14, 24, 30, 16, 22, 28, 12, 20, 26, 14, 18, 12) }
+    val progressFraction = if (isPlaying && durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val activeBarCount = if (isPlaying) {
+        (progressFraction * bars.size).roundToInt().coerceIn(1, bars.size)
+    } else {
+        0
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -431,12 +465,28 @@ private fun VoiceNoteContent(
                 .clickable(onClick = onTogglePlay),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = if (isPlaying) "Pause voice note" else "Play voice note",
-                tint = accentColor,
-                modifier = Modifier.size(24.dp),
-            )
+            if (isDownloading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    color = accentColor,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = when {
+                        isPlaying -> Icons.Rounded.Pause
+                        needsDownload -> Icons.Rounded.Download
+                        else -> Icons.Rounded.PlayArrow
+                    },
+                    contentDescription = when {
+                        isPlaying -> "Pause voice note"
+                        needsDownload -> "Download voice note"
+                        else -> "Play voice note"
+                    },
+                    tint = accentColor,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -445,7 +495,7 @@ private fun VoiceNoteContent(
                 modifier = Modifier.height(30.dp),
             ) {
                 bars.forEachIndexed { idx, h ->
-                    val alpha = if (isPlaying && idx < 8) 0.95f else 0.45f
+                    val alpha = if (isPlaying && idx < activeBarCount) 0.95f else 0.42f
                     Box(
                         modifier = Modifier
                             .width(3.dp)
@@ -455,13 +505,37 @@ private fun VoiceNoteContent(
                     )
                 }
             }
-            val secs = (durationMs / 1000L).coerceAtLeast(1L)
+            val durationLabel = when {
+                isDownloading -> "Downloading…"
+                needsDownload && durationMs <= 0L -> "Tap to download"
+                isPlaying && durationMs > 0L ->
+                    "${formatAudioDuration(positionMs, roundUp = false)} / ${formatAudioDuration(durationMs, roundUp = true)}"
+                isPlaying -> formatAudioDuration(positionMs, roundUp = false)
+                durationMs > 0L -> formatAudioDuration(durationMs, roundUp = true)
+                else -> "--:--"
+            }
             Text(
-                text = String.format(Locale.US, "%d:%02d", secs / 60, secs % 60),
+                text = durationLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = contentColor.copy(alpha = 0.8f),
             )
         }
+    }
+}
+
+private fun formatAudioDuration(durationMs: Long, roundUp: Boolean): String {
+    val totalSecs = if (roundUp) {
+        ((durationMs + 500L) / 1000L).coerceAtLeast(1L)
+    } else {
+        (durationMs / 1000L).coerceAtLeast(0L)
+    }
+    val hours = totalSecs / 3600L
+    val mins = (totalSecs % 3600L) / 60L
+    val secs = totalSecs % 60L
+    return if (hours > 0L) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, mins, secs)
+    } else {
+        String.format(Locale.US, "%d:%02d", mins, secs)
     }
 }
 
@@ -585,7 +659,24 @@ private fun SystemEventPill(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun CallEventPill(text: String, time: String, modifier: Modifier = Modifier) {
+private fun CallEventPill(
+    text: String,
+    time: String,
+    isOutgoing: Boolean,
+    isSuccessful: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val icon = when {
+        isOutgoing && isSuccessful -> Icons.AutoMirrored.Rounded.CallMade
+        isOutgoing -> Icons.AutoMirrored.Rounded.CallMissedOutgoing
+        isSuccessful -> Icons.AutoMirrored.Rounded.CallReceived
+        else -> Icons.AutoMirrored.Rounded.CallMissed
+    }
+    val iconTint = when {
+        !isOutgoing && !isSuccessful -> MaterialTheme.colorScheme.error
+        isSuccessful -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -602,9 +693,9 @@ private fun CallEventPill(text: String, time: String, modifier: Modifier = Modif
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Call,
+                    imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = iconTint,
                     modifier = Modifier.size(15.dp),
                 )
                 Text(

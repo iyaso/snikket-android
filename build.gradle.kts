@@ -17,8 +17,8 @@ plugins {
 }
 
 val abiCodes = mapOf("armeabi-v7a" to 1, "x86" to 2, "x86_64" to 3, "arm64-v8a" to 4)
-val appVersionCode = 42168
-val appVersionName = "3.0.1"
+val appVersionCode = 42169
+val appVersionName = "3.0.2"
 val updateManifestUrl = providers.gradleProperty("snikket.updateManifestUrl")
     .orElse("https://github.com/iyaso/snikket-android/releases/latest/download/update.json")
     .get()
