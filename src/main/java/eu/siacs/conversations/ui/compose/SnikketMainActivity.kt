@@ -43,10 +43,6 @@ class SnikketMainActivity : ComponentActivity() {
     private var pendingShareUris by mutableStateOf<List<Uri>>(emptyList())
     private var pendingShareMimeType by mutableStateOf<String?>(null)
 
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { /* Best-effort notification permission on Android 13+ */ }
-
     private val scanQrLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -76,10 +72,6 @@ class SnikketMainActivity : ComponentActivity() {
 
         val accounts = Conversations.getInstance(this).accounts
         val isLoggedIn = accounts.any { it.isOptionSet(Account.OPTION_LOGGED_IN_SUCCESSFULLY) }
-
-        if (isLoggedIn) {
-            requestNotificationsIfNeeded()
-        }
 
         setContent {
             SnikketNavApp(
@@ -201,16 +193,6 @@ class SnikketMainActivity : ComponentActivity() {
             ?: intent.dataString
         if (!inviteExtra.isNullOrBlank()) {
             incomingInviteUri = inviteExtra
-        }
-    }
-
-    private fun requestNotificationsIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
         }
     }
 

@@ -27,6 +27,7 @@ import eu.siacs.conversations.ui.compose.details.ChatDetailsScreen
 import eu.siacs.conversations.ui.compose.media.MediaViewerScreen
 import eu.siacs.conversations.ui.compose.onboarding.OnboardingScreen
 import eu.siacs.conversations.ui.compose.onboarding.OnboardingViewModel
+import eu.siacs.conversations.ui.compose.permissions.FirstOpenPermissionsOverlay
 import eu.siacs.conversations.ui.compose.search.GlobalSearchScreen
 import eu.siacs.conversations.ui.compose.settings.SettingsScreen
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
@@ -267,6 +268,7 @@ fun SnikketNavApp(
                 }
             },
         )
+        FirstOpenPermissionsOverlay()
         AppUpdateOverlay()
     }
 }

@@ -165,6 +165,18 @@ object AppPreferencesStore {
 
     private const val KEY_SNOOZED_UPDATE_VERSION_CODE = "snikket_snoozed_update_version_code"
     private const val KEY_LAST_UPDATE_CHECK_MS = "snikket_last_update_check_ms"
+    private const val KEY_INITIAL_PERMISSIONS_PROMPT_COMPLETED = "snikket_initial_permissions_prompt_completed"
+
+    fun hasCompletedInitialPermissionsPrompt(context: Context): Boolean =
+        PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+            .getBoolean(KEY_INITIAL_PERMISSIONS_PROMPT_COMPLETED, false)
+
+    fun setInitialPermissionsPromptCompleted(context: Context, completed: Boolean) {
+        PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+            .edit()
+            .putBoolean(KEY_INITIAL_PERMISSIONS_PROMPT_COMPLETED, completed)
+            .apply()
+    }
 
     fun getSnoozedUpdateVersionCode(context: Context): Int =
         PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
