@@ -208,6 +208,18 @@ public class JingleManager extends AbstractManager {
             }
             return;
         }
+        if (!fromSelf) {
+            // Match bare-JID or cross-resource retract/reject/finish/proceed by (bareJid, sessionId).
+            for (final var connection : connections.values()) {
+                if (connection instanceof JingleRtpConnection rtpConnection) {
+                    if (connection.getId().sessionId.equals(sessionId)
+                            && connection.getId().with.asBareJid().equals(from.asBareJid())) {
+                        rtpConnection.deliveryMessage(from, message, serverMsgId, timestamp);
+                        return;
+                    }
+                }
+            }
+        }
 
         if (fromSelf) {
             this.processFromSelf(message, id, serverMsgId, timestamp);
@@ -242,6 +254,16 @@ public class JingleManager extends AbstractManager {
             synchronized (rtpSessionProposals) {
                 processProceed(packet, id, serverMsgId, timestamp, proceed);
             }
+        } else if (addressedToUs && message instanceof im.conversations.android.xmpp.model.jmi.Retract) {
+            markSessionTerminated(from.asBareJid(), id.sessionId, RtpEndUserState.RETRACTED);
+            Log.d(
+                    Config.LOGTAG,
+                    account.getJid().asBareJid()
+                            + ": received retract for unknown/pending session "
+                            + id.sessionId
+                            + " from "
+                            + from
+                            + "; marked terminated");
         } else if (addressedToUs && (message instanceof Reject || message instanceof Finish)) {
             final RtpSessionProposal proposal =
                     getRtpSessionProposal(from.asBareJid(), id.sessionId);
@@ -258,6 +280,7 @@ public class JingleManager extends AbstractManager {
                             proposal.sessionId,
                             RtpEndUserState.DECLINED_OR_BUSY);
                 } else {
+                    markSessionTerminated(from.asBareJid(), id.sessionId, RtpEndUserState.RETRACTED);
                     Log.d(
                             Config.LOGTAG,
                             account.getJid().asBareJid()
@@ -321,6 +344,16 @@ public class JingleManager extends AbstractManager {
             final String serverMsgId,
             final long timestamp) {
         final var account = getAccount();
+        if (isSessionTerminated(from, id.sessionId)) {
+            Log.d(
+                    Config.LOGTAG,
+                    account.getJid().asBareJid()
+                            + ": ignoring propose for already-terminated session "
+                            + id.sessionId
+                            + " from "
+                            + from);
+            return;
+        }
         final List<GenericDescription> descriptions = propose.getDescriptions();
         final Collection<RtpDescription> rtpDescriptions =
                 Collections2.transform(
@@ -730,6 +763,7 @@ public class JingleManager extends AbstractManager {
                 account.getJid().asBareJid()
                         + ": retracting rtp session proposal with "
                         + rtpSessionProposal.with);
+        setTerminalSessionState(rtpSessionProposal, RtpEndUserState.RETRACTED);
         this.rtpSessionProposals.remove(rtpSessionProposal);
         rtpSessionProposal.callIntegration.retracted();
         if (refresh) {
@@ -831,6 +865,19 @@ public class JingleManager extends AbstractManager {
                     },
                     Config.DEVICE_DISCOVERY_TIMEOUT,
                     TimeUnit.MILLISECONDS);
+            SCHEDULED_EXECUTOR_SERVICE.schedule(
+                    () -> {
+                        synchronized (rtpSessionProposals) {
+                            if (rtpSessionProposals.containsKey(proposal)) {
+                                Log.d(
+                                        Config.LOGTAG,
+                                        "outgoing call proposal unanswered after 60s; retracting");
+                                retractSessionProposal(proposal, true);
+                            }
+                        }
+                    },
+                    60,
+                    TimeUnit.SECONDS);
             this.sendSessionProposal(proposal);
             return proposal;
         }
@@ -1051,7 +1098,20 @@ public class JingleManager extends AbstractManager {
             if (sessionId.equals(connection.getId().sessionId)) {
                 if (connection instanceof JingleRtpConnection jingleRtpConnection) {
                     jingleRtpConnection.endCall();
+                    return;
                 }
+            }
+        }
+        synchronized (this.rtpSessionProposals) {
+            RtpSessionProposal matching = null;
+            for (final var proposal : this.rtpSessionProposals.keySet()) {
+                if (sessionId.equals(proposal.sessionId)) {
+                    matching = proposal;
+                    break;
+                }
+            }
+            if (matching != null) {
+                retractSessionProposal(matching, true);
             }
         }
     }
@@ -1084,6 +1144,27 @@ public class JingleManager extends AbstractManager {
     void setTerminalSessionState(final RtpSessionProposal proposal, final RtpEndUserState state) {
         this.terminatedSessions.put(
                 PersistableSessionId.of(proposal), new TerminatedRtpSession(state, proposal.media));
+    }
+
+    public void markSessionTerminated(
+            final Jid withBareJid, final String sessionId, final RtpEndUserState state) {
+        if (withBareJid == null || sessionId == null) {
+            return;
+        }
+        this.terminatedSessions.put(
+                new PersistableSessionId(withBareJid.asBareJid(), sessionId),
+                new TerminatedRtpSession(state, ImmutableSet.of()));
+    }
+
+    public boolean isSessionTerminated(final Jid with, final String sessionId) {
+        if (with == null || sessionId == null) {
+            return false;
+        }
+        return this.terminatedSessions.getIfPresent(new PersistableSessionId(with, sessionId))
+                        != null
+                || this.terminatedSessions.getIfPresent(
+                                new PersistableSessionId(with.asBareJid(), sessionId))
+                        != null;
     }
 
     public TerminatedRtpSession getTerminalSessionState(final Jid with, final String sessionId) {

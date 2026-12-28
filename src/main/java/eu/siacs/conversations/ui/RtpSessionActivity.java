@@ -395,7 +395,7 @@ public class RtpSessionActivity extends XmppActivity
     }
 
     private void endCall() {
-        if (this.rtpConnectionReference == null) {
+        if (emptyReference(this.rtpConnectionReference)) {
             retractSessionProposal();
             finish();
         } else {

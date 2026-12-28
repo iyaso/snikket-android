@@ -31,12 +31,24 @@ import java.util.Set;
 
 public class JingleMessageManager extends AbstractManager {
 
+    public static final long STALE_PROPOSE_THRESHOLD_MS = 45_000L;
+
     private final XmppConnectionService service;
 
     public JingleMessageManager(
             final XmppConnectionService service, final XmppConnection connection) {
         super(service.getApplicationContext(), connection);
         this.service = service;
+    }
+
+    public static boolean isStaleDelayedPropose(
+            final Message packet, final Long timestamp, final long nowMs) {
+        if (packet == null || timestamp == null) {
+            return false;
+        }
+        final boolean hasDelay =
+                eu.siacs.conversations.parser.AbstractParser.parseTimestamp(packet, null) != null;
+        return hasDelay && (nowMs - timestamp) > STALE_PROPOSE_THRESHOLD_MS;
     }
 
     public void processJingleMessage(
@@ -58,7 +70,24 @@ public class JingleMessageManager extends AbstractManager {
         }
         final var remoteMsgId = packet.getId();
         final var from = packet.getFrom();
-        if (query == null && offlineMessagesRetrieved) {
+        final boolean staleDelayedPropose =
+                jingleMessage instanceof Propose
+                        && isStaleDelayedPropose(packet, timestamp, System.currentTimeMillis());
+        if (staleDelayedPropose && from != null) {
+            Log.d(
+                    Config.LOGTAG,
+                    getAccount().getJid().asBareJid()
+                            + ": ignoring stale delayed call propose sid="
+                            + sessionId
+                            + " from="
+                            + from);
+            getManager(JingleManager.class)
+                    .markSessionTerminated(
+                            from.asBareJid(),
+                            sessionId,
+                            eu.siacs.conversations.xmpp.jingle.RtpEndUserState.RETRACTED);
+        }
+        if (query == null && offlineMessagesRetrieved && !staleDelayedPropose) {
             // those are 'live' messages and should be routed to the JingleManager
             getManager(JingleManager.class).deliverMessage(packet, timestamp);
             final Contact contact = getAccount().getRoster().getContact(from);
@@ -183,11 +212,17 @@ public class JingleMessageManager extends AbstractManager {
     }
 
     public void retract(final Jid with, final String sessionId) {
+        this.connection.sendMessagePacket(buildRetractPacket(with, sessionId));
+    }
+
+    public static Message buildRetractPacket(final Jid with, final String sessionId) {
         final var packet = new Message(Message.Type.CHAT); // we want to carbon copy those
         packet.setTo(with);
-        packet.addExtension(new Retract(sessionId));
+        final var retract = packet.addExtension(new Retract(sessionId));
+        final var wrapper = retract.addExtension(new Jingle.Reason());
+        wrapper.addExtension(new Reason.Cancel());
         packet.addExtension(new Store());
-        this.connection.sendMessagePacket(packet);
+        return packet;
     }
 
     public void reject(final Jid with, final String sessionId) {

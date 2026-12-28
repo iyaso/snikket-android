@@ -53,4 +53,39 @@ public class JingleMessageAddressingTest {
         Assert.assertNotNull(reasonWrapper);
         Assert.assertNotNull(reasonWrapper.getOnlyExtension(Reason.Busy.class));
     }
+
+    @Test
+    public void retractPacketIncludesCancelReasonAndStoreHint() {
+        final Jid peer = Jid.of("bob@chat.example.org");
+        final Message packet = JingleMessageManager.buildRetractPacket(peer, "sid-cancel");
+
+        Assert.assertEquals(Message.Type.CHAT, packet.getType());
+        Assert.assertEquals(peer, packet.getTo());
+        final var retract =
+                packet.getExtension(im.conversations.android.xmpp.model.jmi.Retract.class);
+        Assert.assertNotNull(retract);
+        Assert.assertEquals("sid-cancel", retract.getSessionId());
+        final Jingle.Reason reasonWrapper = retract.getOnlyExtension(Jingle.Reason.class);
+        Assert.assertNotNull(reasonWrapper);
+        Assert.assertNotNull(reasonWrapper.getOnlyExtension(Reason.Cancel.class));
+        Assert.assertNotNull(
+                packet.getExtension(im.conversations.android.xmpp.model.hints.Store.class));
+    }
+
+    @Test
+    public void staleDelayedProposeDetection() {
+        final long now = 1_700_000_000_000L;
+        final Message live = new Message(Message.Type.CHAT);
+        Assert.assertFalse(JingleMessageManager.isStaleDelayedPropose(live, now - 120_000L, now));
+
+        final Message recentDelayed = new Message(Message.Type.CHAT);
+        recentDelayed.addChild("delay", "urn:xmpp:delay").setAttribute("stamp", "2023-11-14T22:13:10Z");
+        Assert.assertFalse(
+                JingleMessageManager.isStaleDelayedPropose(recentDelayed, now - 10_000L, now));
+
+        final Message staleDelayed = new Message(Message.Type.CHAT);
+        staleDelayed.addChild("delay", "urn:xmpp:delay").setAttribute("stamp", "2023-11-14T22:12:00Z");
+        Assert.assertTrue(
+                JingleMessageManager.isStaleDelayedPropose(staleDelayed, now - 60_000L, now));
+    }
 }

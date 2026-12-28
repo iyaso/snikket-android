@@ -1597,6 +1597,19 @@ public class JingleRtpConnection extends AbstractJingleConnection
                                 + " for session with "
                                 + id.with);
             }
+        } else if (from.asBareJid().equals(id.with.asBareJid())
+                && isInState(State.PROPOSED, State.PROCEED)) {
+            // Backwards compatibility: older Siskin/iOS clients sent <reject/> when cancelling
+            // an unaccepted outgoing JMI proposal instead of <retract/>.
+            Log.d(
+                    Config.LOGTAG,
+                    id.account.getJid()
+                            + ": treating reject from initiator "
+                            + from
+                            + " while in "
+                            + this.state
+                            + " as retract");
+            receiveRetract(from, serverMsgId, timestamp);
         } else {
             Log.d(
                     Config.LOGTAG,
