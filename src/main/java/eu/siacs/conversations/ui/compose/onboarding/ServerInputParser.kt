@@ -73,6 +73,22 @@ object ServerInputParser {
         return ParsedServerInput(serverDomain = domain)
     }
 
+    /**
+     * Resolves a scanned QR code, xmpp: URI, or bare handle into a contact JID (user@domain)
+     * when the user is already signed in. Returns null if the input has no contact username.
+     */
+    fun resolveContactJid(rawInput: String): String? {
+        val parsed = parse(rawInput) ?: return null
+        if (!parsed.inviteContactJid.isNullOrBlank()) {
+            return parsed.inviteContactJid
+        }
+        val user = parsed.username?.trim()
+        if (!user.isNullOrEmpty() && parsed.serverDomain.isNotBlank()) {
+            return "$user@${parsed.serverDomain}"
+        }
+        return null
+    }
+
     private fun parseXmppUri(uri: String): ParsedServerInput? {
         val withoutScheme = uri.substringAfter(":").removePrefix("//")
         val targetPart = withoutScheme.substringBefore("?")

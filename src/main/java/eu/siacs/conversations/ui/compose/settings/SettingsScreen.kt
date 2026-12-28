@@ -1,5 +1,6 @@
 package eu.siacs.conversations.ui.compose.settings
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -73,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.siacs.conversations.BuildConfig
 import eu.siacs.conversations.data.AccountUi
@@ -82,6 +86,8 @@ import eu.siacs.conversations.data.SnikketRepository
 import eu.siacs.conversations.data.ThemeMode
 import eu.siacs.conversations.entities.Account
 import eu.siacs.conversations.ui.compose.components.SnikketAvatar
+import eu.siacs.conversations.ui.compose.permissions.AppPermissionId
+import eu.siacs.conversations.ui.compose.permissions.AppPermissions
 import eu.siacs.conversations.ui.compose.theme.AwayAmber
 import eu.siacs.conversations.ui.compose.theme.BusyRed
 import eu.siacs.conversations.ui.compose.theme.DarkSurfaceContainerHigh
@@ -115,11 +121,32 @@ fun SettingsScreen(
     val accounts by SnikketRepository.accountsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val updateState by AppUpdateController.state.collectAsStateWithLifecycle()
     val primaryAccount = accounts.firstOrNull { it.isOnline } ?: accounts.firstOrNull()
+    var needsFullScreenCallPermission by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                !AppPermissions.canUseFullScreenIntent(context),
+        )
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        needsFullScreenCallPermission =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                !AppPermissions.canUseFullScreenIntent(context)
+    }
 
     SettingsScreenContent(
         account = primaryAccount,
         prefs = prefs,
         isCheckingUpdates = updateState is AppUpdateState.Checking,
+        needsFullScreenCallPermission = needsFullScreenCallPermission,
+        onOpenFullScreenCallPermission = {
+            context.startActivity(
+                AppPermissions.createSpecialPermissionIntent(
+                    context,
+                    AppPermissionId.FULL_SCREEN_CALLS,
+                ),
+            )
+        },
         onBack = onBack,
         onInviteFriend = onInviteFriend,
         onUpdateDisplayName = { SnikketRepository.updateDisplayName(it) },
@@ -149,6 +176,8 @@ fun SettingsScreenContent(
     account: AccountUi?,
     prefs: AppPreferencesState,
     isCheckingUpdates: Boolean = false,
+    needsFullScreenCallPermission: Boolean = false,
+    onOpenFullScreenCallPermission: () -> Unit = {},
     onBack: (() -> Unit)?,
     onInviteFriend: () -> Unit,
     onUpdateDisplayName: (String) -> Unit,
@@ -289,20 +318,22 @@ fun SettingsScreenContent(
                         checked = prefs.enterIsSend,
                         onCheckedChange = onEnterIsSendChanged,
                     )
+                    if (needsFullScreenCallPermission) {
+                        SettingsRowDivider()
+                        SettingsNavRow(
+                            icon = Icons.Rounded.PhoneInTalk,
+                            badgeColor = OnlineGreen,
+                            title = "Full-screen incoming calls",
+                            subtitle = "Allow calls to appear when screen is locked",
+                            onClick = onOpenFullScreenCallPermission,
+                        )
+                    }
                 }
             }
 
             // Account & Backup Card
             item(key = "account_backup") {
                 SnikketGroupedCard(modifier = Modifier.fillMaxWidth()) {
-                    SettingsNavRow(
-                        icon = Icons.Rounded.QrCode2,
-                        badgeColor = SnikketBlue,
-                        title = "Invite a Friend",
-                        subtitle = "Share your QR code or invite link",
-                        onClick = onInviteFriend,
-                    )
-                    SettingsRowDivider()
                     SettingsNavRow(
                         icon = Icons.Rounded.Backup,
                         badgeColor = Color(0xFF06B6D4),
@@ -441,7 +472,7 @@ fun SettingsScreenContent(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.QrCode2,
-                            contentDescription = "Invite QR",
+                            contentDescription = "QR Code",
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(20.dp),
                         )

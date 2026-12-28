@@ -99,7 +99,6 @@ fun SnikketMainWorkspace(
     onNewChatClick: () -> Unit,
     onGlobalSearchClick: () -> Unit,
     onInviteFriendClick: () -> Unit,
-    onScanQrCode: () -> Unit,
     onOpenLegacyAdvancedSettings: () -> Unit,
     onOpenManageAccounts: () -> Unit,
     onRestoreBackup: () -> Unit,
@@ -140,8 +139,6 @@ fun SnikketMainWorkspace(
 
                     MainTab.CONTACTS -> ContactsTabScreen(
                         onOpenChat = onChatClick,
-                        onInviteFriend = onInviteFriendClick,
-                        onScanQrCode = onScanQrCode,
                         bottomBarClearance = FloatingTabBarBottomClearance,
                     )
 

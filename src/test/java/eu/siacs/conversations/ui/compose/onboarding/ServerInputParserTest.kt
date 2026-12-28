@@ -104,4 +104,26 @@ class ServerInputParserTest {
         assertNull(ServerInputParser.parse("notadomain"))
         assertNull(ServerInputParser.parse("bad domain.com"))
     }
+
+    @Test
+    fun `resolves contact jid for logged-in qr scan`() {
+        assertEquals(
+            "maya@chat.example.org",
+            ServerInputParser.resolveContactJid("xmpp:maya@chat.example.org?roster;preauth=INV99;ibr=y"),
+        )
+        assertEquals(
+            "maya@chat.example.org",
+            ServerInputParser.resolveContactJid("xmpp:maya@chat.example.org"),
+        )
+        assertEquals(
+            "Alice@chat.example.org",
+            ServerInputParser.resolveContactJid("Alice@chat.example.org"),
+        )
+        assertEquals(
+            "maya@team.selfhosted.org",
+            ServerInputParser.resolveContactJid("https://invite.example.net/#xmpp:maya@team.selfhosted.org?roster;preauth=ABC12;ibr=y"),
+        )
+        assertNull(ServerInputParser.resolveContactJid("chat.example.org"))
+        assertNull(ServerInputParser.resolveContactJid("https://chat.example.org/i/TOKEN123"))
+    }
 }

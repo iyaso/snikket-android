@@ -51,6 +51,7 @@ import im.conversations.android.xmpp.model.jingle.Jingle;
 import im.conversations.android.xmpp.model.jingle.Reason;
 import im.conversations.android.xmpp.model.jingle.error.JingleCondition;
 import im.conversations.android.xmpp.model.jmi.Accept;
+import im.conversations.android.xmpp.model.jmi.Finish;
 import im.conversations.android.xmpp.model.jmi.JingleMessage;
 import im.conversations.android.xmpp.model.jmi.Proceed;
 import im.conversations.android.xmpp.model.jmi.Propose;
@@ -1516,6 +1517,13 @@ public class JingleRtpConnection extends AbstractJingleConnection
             case Proceed p -> receiveProceed(from, p, serverMessageId, timestamp);
             case Retract ignored -> receiveRetract(from, serverMessageId, timestamp);
             case Reject ignored -> receiveReject(from, serverMessageId, timestamp);
+            case Finish ignored -> {
+                if (isInitiator()) {
+                    receiveReject(from, serverMessageId, timestamp);
+                } else {
+                    receiveRetract(from, serverMessageId, timestamp);
+                }
+            }
             case Accept ignored -> receiveAccept(from, serverMessageId, timestamp);
             default -> {
                 Log.d(Config.LOGTAG, "received unhandled JMI: " + message);
@@ -1578,7 +1586,7 @@ public class JingleRtpConnection extends AbstractJingleConnection
         if (originatedFromMyself) {
             receiveRejectFromMyself(serverMsgId, timestamp);
         } else if (isInitiator()) {
-            if (from.equals(id.with)) {
+            if (from.asBareJid().equals(id.with.asBareJid())) {
                 receiveRejectFromResponder();
             } else {
                 Log.d(
@@ -1798,7 +1806,7 @@ public class JingleRtpConnection extends AbstractJingleConnection
     }
 
     private void receiveRetract(final Jid from, final String serverMsgId, final long timestamp) {
-        if (from.equals(id.with)) {
+        if (from.asBareJid().equals(id.with.asBareJid())) {
             final State target =
                     this.state == State.PROCEED ? State.RETRACTED_RACED : State.RETRACTED;
             if (transition(target)) {
@@ -2265,6 +2273,7 @@ public class JingleRtpConnection extends AbstractJingleConnection
         }
         switch (this.state) {
             case PROPOSED -> rejectCallFromProposed();
+            case PROCEED -> rejectCallFromProceed();
             case SESSION_INITIALIZED -> rejectCallFromSessionInitiate();
             default -> throw new IllegalStateException("Can not reject call from " + this.state);
         }

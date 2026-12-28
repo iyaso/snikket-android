@@ -78,6 +78,7 @@ class SnikketMainActivity : ComponentActivity() {
                 isLoggedIn = isLoggedIn,
                 initialConversationUuid = initialConversationUuid,
                 incomingInviteUri = incomingInviteUri,
+                onConsumeIncomingInviteUri = { incomingInviteUri = null },
                 pendingShareText = pendingShareText,
                 pendingShareUris = pendingShareUris,
                 pendingShareMimeType = pendingShareMimeType,

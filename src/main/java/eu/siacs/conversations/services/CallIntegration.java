@@ -71,6 +71,8 @@ public class CallIntegration extends Connection {
 
     private List<CallEndpoint> availableEndpoints = Collections.emptyList();
     private boolean isMicrophoneEnabled = true;
+    private final Object toneLock = new Object();
+    private ToneGenerator activeToneGenerator = null;
 
     private Callback callback = null;
 
@@ -381,14 +383,40 @@ public class CallIntegration extends Connection {
         }
     }
 
+    private void stopRingBackImmediately() {
+        setRingbackRequested(false);
+        final var audioManager = this.appRTCAudioManager;
+        if (audioManager != null) {
+            audioManager.stopRingBack();
+        }
+    }
+
+    private void releaseActiveTone() {
+        synchronized (this.toneLock) {
+            if (this.activeToneGenerator != null) {
+                try {
+                    this.activeToneGenerator.stopTone();
+                } catch (final RuntimeException ignored) {
+                }
+                try {
+                    this.activeToneGenerator.release();
+                } catch (final RuntimeException ignored) {
+                }
+                this.activeToneGenerator = null;
+            }
+        }
+    }
+
     public void success() {
         Log.d(Config.LOGTAG, "CallIntegration.success()");
+        stopRingBackImmediately();
         startTone(DEFAULT_TONE_VOLUME, ToneGenerator.TONE_CDMA_CONFIRM, 600);
         this.destroyWithDelay(new DisconnectCause(DisconnectCause.LOCAL, null), 600);
     }
 
     public void accepted() {
         Log.d(Config.LOGTAG, "CallIntegration.accepted()");
+        stopRingBackImmediately();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
             this.destroyWith(new DisconnectCause(DisconnectCause.ANSWERED_ELSEWHERE, null));
         } else {
@@ -398,31 +426,36 @@ public class CallIntegration extends Connection {
 
     public void error() {
         Log.d(Config.LOGTAG, "CallIntegration.error()");
+        stopRingBackImmediately();
         startTone(DEFAULT_TONE_VOLUME, ToneGenerator.TONE_CDMA_CONFIRM, 600);
         this.destroyWithDelay(new DisconnectCause(DisconnectCause.ERROR, null), 600);
     }
 
     public void retracted() {
         Log.d(Config.LOGTAG, "CallIntegration.retracted()");
+        stopRingBackImmediately();
         // an alternative cause would be LOCAL
         this.destroyWith(new DisconnectCause(DisconnectCause.CANCELED, null));
     }
 
     public void rejected() {
         Log.d(Config.LOGTAG, "CallIntegration.rejected()");
+        stopRingBackImmediately();
         this.destroyWith(new DisconnectCause(DisconnectCause.REJECTED, null));
     }
 
     public void busy() {
         Log.d(Config.LOGTAG, "CallIntegration.busy()");
-        startTone(80, ToneGenerator.TONE_CDMA_NETWORK_BUSY, 2500);
-        this.destroyWithDelay(new DisconnectCause(DisconnectCause.BUSY, null), 2500);
+        stopRingBackImmediately();
+        startTone(DEFAULT_TONE_VOLUME, ToneGenerator.TONE_CDMA_NETWORK_BUSY, 600);
+        this.destroyWithDelay(new DisconnectCause(DisconnectCause.BUSY, null), 600);
     }
 
     private void destroyWithDelay(final DisconnectCause disconnectCause, final int delay) {
         if (this.delayedDestructionInitiated.compareAndSet(false, true)) {
             JingleManager.SCHEDULED_EXECUTOR_SERVICE.schedule(
                     () -> {
+                        releaseActiveTone();
                         this.setDisconnected(disconnectCause);
                         this.destroyCallIntegration();
                     },
@@ -438,12 +471,14 @@ public class CallIntegration extends Connection {
             Log.d(Config.LOGTAG, "CallIntegration has already been destroyed");
             return;
         }
+        releaseActiveTone();
         this.setDisconnected(disconnectCause);
         this.destroyCallIntegration();
         Log.d(Config.LOGTAG, "destroyed!");
     }
 
     private void startTone(final int volume, final int toneType, final int durationMs) {
+        releaseActiveTone();
         final ToneGenerator toneGenerator;
         try {
             toneGenerator = new ToneGenerator(AudioManager.STREAM_VOICE_CALL, volume);
@@ -451,7 +486,28 @@ public class CallIntegration extends Connection {
             Log.e(Config.LOGTAG, "could not initialize tone generator", e);
             return;
         }
+        synchronized (this.toneLock) {
+            this.activeToneGenerator = toneGenerator;
+        }
         toneGenerator.startTone(toneType, durationMs);
+        JingleManager.SCHEDULED_EXECUTOR_SERVICE.schedule(
+                () -> {
+                    synchronized (this.toneLock) {
+                        if (this.activeToneGenerator == toneGenerator) {
+                            this.activeToneGenerator = null;
+                        }
+                    }
+                    try {
+                        toneGenerator.stopTone();
+                    } catch (final RuntimeException ignored) {
+                    }
+                    try {
+                        toneGenerator.release();
+                    } catch (final RuntimeException ignored) {
+                    }
+                },
+                durationMs + 100L,
+                TimeUnit.MILLISECONDS);
     }
 
     public static Uri address(final Jid contact) {

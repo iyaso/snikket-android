@@ -191,11 +191,24 @@ public class JingleMessageManager extends AbstractManager {
     }
 
     public void reject(final Jid with, final String sessionId) {
+        reject(with, sessionId, new Reason.Decline());
+    }
+
+    public void reject(final Jid with, final String sessionId, final Reason reason) {
+        this.connection.sendMessagePacket(buildRejectPacket(with, sessionId, reason));
+    }
+
+    public static Message buildRejectPacket(
+            final Jid with, final String sessionId, final Reason reason) {
         final var packet = new Message(Message.Type.CHAT); // we want to carbon copy those
         packet.setTo(with);
-        packet.addExtension(new Reject(sessionId));
+        final var reject = packet.addExtension(new Reject(sessionId));
+        if (reason != null) {
+            final var wrapper = reject.addExtension(new Jingle.Reason());
+            wrapper.addExtension(reason);
+        }
         packet.addExtension(new Store());
-        this.connection.sendMessagePacket(packet);
+        return packet;
     }
 
     public void ringing(final Jid with, final String sessionId) {

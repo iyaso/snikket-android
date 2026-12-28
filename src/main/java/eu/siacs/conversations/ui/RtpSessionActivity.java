@@ -5,6 +5,7 @@ import static java.util.Arrays.asList;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.KeyguardManager;
 import android.app.PictureInPictureParams;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -204,12 +205,18 @@ public class RtpSessionActivity extends XmppActivity
                 SystemBarStyle.dark(Color.TRANSPARENT),
                 SystemBarStyle.dark(Color.TRANSPARENT));
         super.onCreate(savedInstanceState);
-        getWindow()
-                .addFlags(
-                        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                                | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-                                | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            //noinspection deprecation
+            getWindow()
+                    .addFlags(
+                            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                                    | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
         this.binding = DataBindingUtil.setContentView(this, R.layout.activity_rtp_session);
         this.binding.remoteVideo.setOnClickListener(this::onVideoScreenClick);
         this.binding.localVideo.setOnClickListener(this::onVideoScreenClick);
@@ -326,6 +333,7 @@ public class RtpSessionActivity extends XmppActivity
     }
 
     private void switchToConversation() {
+        requestDismissKeyguardIfNeeded();
         final Contact contact = getWith();
         final Conversation conversation =
                 xmppConnectionService.findOrCreateConversation(
@@ -335,6 +343,13 @@ public class RtpSessionActivity extends XmppActivity
         intent.putExtra(ConversationsActivity.EXTRA_CONVERSATION, conversation.getUuid());
         intent.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(intent);
+    }
+
+    private void requestDismissKeyguardIfNeeded() {
+        final KeyguardManager keyguardManager = getSystemService(KeyguardManager.class);
+        if (keyguardManager != null && keyguardManager.isKeyguardLocked()) {
+            keyguardManager.requestDismissKeyguard(this, null);
+        }
     }
 
     private void toggleDialpadVisibility() {
@@ -1590,6 +1605,7 @@ public class RtpSessionActivity extends XmppActivity
     }
 
     private void recordVoiceMail(final View view) {
+        requestDismissKeyguardIfNeeded();
         final Intent intent = getIntent();
         final Account account = extractAccount(intent);
         final Jid with = Jid.of(intent.getStringExtra(EXTRA_WITH));

@@ -47,6 +47,7 @@ import im.conversations.android.xmpp.model.jingle.Jingle;
 import im.conversations.android.xmpp.model.jingle.Reason;
 import im.conversations.android.xmpp.model.jingle.error.JingleCondition;
 import im.conversations.android.xmpp.model.jmi.Accept;
+import im.conversations.android.xmpp.model.jmi.Finish;
 import im.conversations.android.xmpp.model.jmi.JingleMessage;
 import im.conversations.android.xmpp.model.jmi.Proceed;
 import im.conversations.android.xmpp.model.jmi.Propose;
@@ -178,6 +179,16 @@ public class JingleManager extends AbstractManager {
             if (to != null && to.isFullJid()) {
                 id = AbstractJingleConnection.Id.of(account, to, sessionId);
             } else {
+                // XEP-0353 >= 0.6.0 clients may send reject/proceed/retract to a bare JID;
+                // route carbon copies from our own other devices by sessionId as well.
+                for (final var connection : connections.values()) {
+                    if (connection instanceof JingleRtpConnection rtpConnection) {
+                        if (connection.getId().sessionId.equals(sessionId)) {
+                            rtpConnection.deliveryMessage(from, message, serverMsgId, timestamp);
+                            return;
+                        }
+                    }
+                }
                 return;
             }
         } else {
@@ -205,6 +216,13 @@ public class JingleManager extends AbstractManager {
         this.process(packet, id, serverMsgId, timestamp);
     }
 
+    public static boolean isAddressedToUs(final Jid to, final Jid accountJid) {
+        if (accountJid == null) {
+            return false;
+        }
+        return to == null || to.equals(accountJid) || to.equals(accountJid.asBareJid());
+    }
+
     private void process(
             final im.conversations.android.xmpp.model.stanza.Message packet,
             final AbstractJingleConnection.Id id,
@@ -213,16 +231,18 @@ public class JingleManager extends AbstractManager {
         final var account = getAccount();
         final var from = packet.getFrom();
         final var to = packet.getTo();
-        // XEP version 0.6.0 sends proceed, reject, ringing to bare jid
-        final boolean addressedDirectly = to != null && to.equals(account.getJid());
+        // XEP-0353 >= 0.6.0 sends proceed, reject, ringing, and finish to the bare JID,
+        // while earlier versions address our full JID. Proposal lookup by sessionId scopes
+        // delivery to the device that initiated the proposal.
+        final boolean addressedToUs = isAddressedToUs(to, account.getJid());
         final var message = packet.getExtension(JingleMessage.class);
         if (message instanceof Propose propose) {
             processPropose(id, from, propose, serverMsgId, timestamp);
-        } else if (addressedDirectly && message instanceof Proceed proceed) {
+        } else if (addressedToUs && message instanceof Proceed proceed) {
             synchronized (rtpSessionProposals) {
                 processProceed(packet, id, serverMsgId, timestamp, proceed);
             }
-        } else if (addressedDirectly && message instanceof Reject) {
+        } else if (addressedToUs && (message instanceof Reject || message instanceof Finish)) {
             final RtpSessionProposal proposal =
                     getRtpSessionProposal(from.asBareJid(), id.sessionId);
             synchronized (rtpSessionProposals) {
@@ -243,10 +263,11 @@ public class JingleManager extends AbstractManager {
                             account.getJid().asBareJid()
                                     + ": no rtp session proposal found for "
                                     + from
-                                    + " to deliver reject");
+                                    + " to deliver "
+                                    + message.getClass().getSimpleName().toLowerCase());
                 }
             }
-        } else if (addressedDirectly && message instanceof Ringing) {
+        } else if (addressedToUs && message instanceof Ringing) {
             Log.d(Config.LOGTAG, account.getJid().asBareJid() + ": " + from + " started ringing");
             updateProposedSessionDiscovered(from, id.sessionId, DeviceDiscoveryState.DISCOVERED);
         } else {
@@ -257,8 +278,8 @@ public class JingleManager extends AbstractManager {
                             + from
                             + ", message="
                             + message
-                            + ", addressedDirectly="
-                            + addressedDirectly);
+                            + ", addressedToUs="
+                            + addressedToUs);
         }
     }
 
@@ -370,7 +391,8 @@ public class JingleManager extends AbstractManager {
                 final int activeDevices = account.activeDevicesWithRtpCapability();
                 Log.d(Config.LOGTAG, "active devices with rtp capability: " + activeDevices);
                 if (activeDevices == 0) {
-                    getManager(JingleMessageManager.class).reject(from, id.sessionId);
+                    getManager(JingleMessageManager.class)
+                            .reject(from, id.sessionId, new Reason.Busy());
                 } else {
                     Log.d(
                             Config.LOGTAG,
@@ -1001,8 +1023,11 @@ public class JingleManager extends AbstractManager {
     }
 
     public void rejectRtpSession(final String sessionId) {
+        if (sessionId == null) {
+            return;
+        }
         for (final AbstractJingleConnection connection : this.connections.values()) {
-            if (connection.getId().sessionId.equals(sessionId)) {
+            if (sessionId.equals(connection.getId().sessionId)) {
                 if (connection instanceof JingleRtpConnection) {
                     try {
                         ((JingleRtpConnection) connection).rejectCall();
@@ -1019,8 +1044,11 @@ public class JingleManager extends AbstractManager {
     }
 
     public void endRtpSession(final String sessionId) {
+        if (sessionId == null) {
+            return;
+        }
         for (final AbstractJingleConnection connection : this.connections.values()) {
-            if (connection.getId().sessionId.equals(sessionId)) {
+            if (sessionId.equals(connection.getId().sessionId)) {
                 if (connection instanceof JingleRtpConnection jingleRtpConnection) {
                     jingleRtpConnection.endCall();
                 }

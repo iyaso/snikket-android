@@ -1,6 +1,7 @@
 package eu.siacs.conversations.ui.compose
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -25,6 +26,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import eu.siacs.conversations.data.AppPreferencesStore
+import eu.siacs.conversations.data.SnikketRepository
 import eu.siacs.conversations.data.ThemeMode
 import eu.siacs.conversations.ui.compose.chat.ChatScreen
 import eu.siacs.conversations.ui.compose.chat.ChatViewModel
@@ -34,6 +36,7 @@ import eu.siacs.conversations.ui.compose.details.ChatDetailsScreen
 import eu.siacs.conversations.ui.compose.media.MediaViewerScreen
 import eu.siacs.conversations.ui.compose.onboarding.OnboardingScreen
 import eu.siacs.conversations.ui.compose.onboarding.OnboardingViewModel
+import eu.siacs.conversations.ui.compose.onboarding.ServerInputParser
 import eu.siacs.conversations.ui.compose.permissions.FirstOpenPermissionsOverlay
 import eu.siacs.conversations.ui.compose.search.GlobalSearchScreen
 import eu.siacs.conversations.ui.compose.settings.SettingsScreen
@@ -110,6 +113,7 @@ fun SnikketNavApp(
     isLoggedIn: Boolean,
     initialConversationUuid: String? = null,
     incomingInviteUri: String? = null,
+    onConsumeIncomingInviteUri: () -> Unit = {},
     pendingShareText: String? = null,
     pendingShareUris: List<Uri> = emptyList(),
     pendingShareMimeType: String? = null,
@@ -179,6 +183,35 @@ fun SnikketNavApp(
         }
     }
 
+    LaunchedEffect(incomingInviteUri, isLoggedIn) {
+        if (isLoggedIn && !incomingInviteUri.isNullOrBlank()) {
+            val contactJid = ServerInputParser.resolveContactJid(incomingInviteUri)
+            if (contactJid != null) {
+                val uuid = SnikketRepository.startOrOpenChat(contactJid)
+                if (uuid != null) {
+                    selectedTab = MainTab.CHATS
+                    val top = backStack.lastOrNull()
+                    if (top !is SnikketRoute.Chat || top.conversationUuid != uuid) {
+                        push(SnikketRoute.Chat(uuid))
+                    }
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Couldn't open chat for $contactJid",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            } else {
+                Toast.makeText(
+                    context,
+                    "This QR code doesn't contain a Snikket contact address",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            onConsumeIncomingInviteUri()
+        }
+    }
+
     SnikketTheme(darkTheme = isDarkTheme) {
         NavDisplay(
             backStack = backStack,
@@ -192,6 +225,7 @@ fun SnikketNavApp(
                     LaunchedEffect(incomingInviteUri) {
                         if (!incomingInviteUri.isNullOrBlank()) {
                             vm.applyIncomingInviteOrUri(context, incomingInviteUri)
+                            onConsumeIncomingInviteUri()
                         }
                     }
                     OnboardingScreen(
@@ -215,7 +249,6 @@ fun SnikketNavApp(
                         onNewChatClick = { push(SnikketRoute.StartChat) },
                         onGlobalSearchClick = { push(SnikketRoute.GlobalSearch(null)) },
                         onInviteFriendClick = onInviteFriend,
-                        onScanQrCode = onScanQrCode,
                         onOpenLegacyAdvancedSettings = onOpenLegacyAdvancedSettings,
                         onOpenManageAccounts = onOpenManageAccounts,
                         onRestoreBackup = onRestoreBackup,
@@ -259,7 +292,6 @@ fun SnikketNavApp(
                     StartChatScreen(
                         onBack = { popBack(expectedTop = route) },
                         onOpenChat = { uuid -> replaceTop(route, SnikketRoute.Chat(uuid)) },
-                        onInviteFriend = onInviteFriend,
                     )
                 }
 

@@ -197,39 +197,6 @@ fun ChatsScreenContent(
                     bottom = navBottomInset + bottomBarClearance + 20.dp,
                 ),
             ) {
-                // Sleek inline Search capsule bar (matches reference dark/light screenshots)
-                item(key = "inline_search") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainer)
-                                .clickable(onClick = onGlobalSearchClick)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Search",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
                 // Connection status pill when connecting/offline
                 if (showConnectionBanner) {
                     item(key = "connection_banner") {
@@ -381,7 +348,7 @@ fun ChatsScreenContent(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.QrCode2,
-                        contentDescription = "Invite a Friend",
+                        contentDescription = "QR Code",
                         modifier = Modifier.size(20.dp),
                     )
                 }

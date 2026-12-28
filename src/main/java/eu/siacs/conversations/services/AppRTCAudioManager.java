@@ -66,6 +66,7 @@ public class AppRTCAudioManager {
     // Callback method for changes in audio focus.
     @Nullable private AudioManager.OnAudioFocusChangeListener audioFocusChangeListener;
     private ScheduledFuture<?> ringBackFuture;
+    private ToneGenerator activeRingBackTone;
 
     public AppRTCAudioManager(final Context context) {
         apprtcContext = context;
@@ -173,6 +174,7 @@ public class AppRTCAudioManager {
         Log.d(Config.LOGTAG, "appRtpAudioManager.stop()");
         Log.d(Config.LOGTAG, AppRTCAudioManager.class.getName() + ".stop()");
         ThreadUtils.checkIsOnMainThread();
+        stopRingBack();
         if (amState != AudioManagerState.RUNNING) {
             Log.e(Config.LOGTAG, "Trying to stop AudioManager in incorrect state: " + amState);
             return;
@@ -457,27 +459,53 @@ public class AppRTCAudioManager {
         ContextCompat.getMainExecutor(apprtcContext).execute(runnable);
     }
 
-    public void startRingBack() {
+    public synchronized void startRingBack() {
+        stopRingBack();
         this.ringBackFuture =
                 JingleManager.SCHEDULED_EXECUTOR_SERVICE.scheduleAtFixedRate(
                         () -> {
-                            final var toneGenerator =
-                                    new ToneGenerator(
-                                            AudioManager.STREAM_MUSIC,
-                                            CallIntegration.DEFAULT_TONE_VOLUME);
-                            toneGenerator.startTone(ToneGenerator.TONE_CDMA_DIAL_TONE_LITE, 750);
+                            synchronized (AppRTCAudioManager.this) {
+                                releaseActiveRingBackTone();
+                                try {
+                                    final var toneGenerator =
+                                            new ToneGenerator(
+                                                    AudioManager.STREAM_MUSIC,
+                                                    CallIntegration.DEFAULT_TONE_VOLUME);
+                                    this.activeRingBackTone = toneGenerator;
+                                    toneGenerator.startTone(
+                                            ToneGenerator.TONE_CDMA_DIAL_TONE_LITE, 750);
+                                } catch (final RuntimeException e) {
+                                    Log.w(Config.LOGTAG, "Could not start ringback tone", e);
+                                }
+                            }
                         },
                         0,
                         3,
                         TimeUnit.SECONDS);
     }
 
-    public void stopRingBack() {
+    public synchronized void stopRingBack() {
         final var future = this.ringBackFuture;
-        if (future == null || future.isDone()) {
-            return;
+        this.ringBackFuture = null;
+        if (future != null && !future.isDone()) {
+            future.cancel(true);
         }
-        future.cancel(true);
+        releaseActiveRingBackTone();
+    }
+
+    private void releaseActiveRingBackTone() {
+        final var tone = this.activeRingBackTone;
+        this.activeRingBackTone = null;
+        if (tone != null) {
+            try {
+                tone.stopTone();
+            } catch (final RuntimeException ignored) {
+            }
+            try {
+                tone.release();
+            } catch (final RuntimeException ignored) {
+            }
+        }
     }
 
     /** AudioManager state. */

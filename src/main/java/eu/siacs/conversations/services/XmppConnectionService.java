@@ -141,6 +141,7 @@ import im.conversations.android.xmpp.model.muc.Role;
 import im.conversations.android.xmpp.model.stanza.Iq;
 import im.conversations.android.xmpp.model.up.Push;
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.time.Instant;
@@ -718,17 +719,46 @@ public class XmppConnectionService extends Service {
         return START_STICKY;
     }
 
+    private static volatile WeakReference<XmppConnectionService> sActiveInstance =
+            new WeakReference<>(null);
+
+    public static boolean handleCallAction(final String action, final String sessionId) {
+        final XmppConnectionService service = sActiveInstance.get();
+        if (service == null || action == null) {
+            return false;
+        }
+        if (ACTION_DISMISS_CALL.equals(action)) {
+            service.rejectRtpSession(sessionId);
+            return true;
+        } else if (ACTION_END_CALL.equals(action)) {
+            service.endRtpSession(sessionId);
+            return true;
+        }
+        return false;
+    }
+
     private void rejectRtpSession(final String sessionId) {
         Log.d(Config.LOGTAG, "received intent to dismiss call with session id " + sessionId);
+        if (sessionId == null) {
+            return;
+        }
         for (final var account : this.accounts) {
-            final var jingleManager = account.getXmppConnection().getManager(JingleManager.class);
+            final XmppConnection connection = account.getXmppConnection();
+            if (connection == null) {
+                continue;
+            }
+            final var jingleManager = connection.getManager(JingleManager.class);
             jingleManager.rejectRtpSession(sessionId);
         }
     }
 
     public JingleRtpConnection getOngoingRtpConnection() {
         for (final var account : this.accounts) {
-            final var jingleManager = account.getXmppConnection().getManager(JingleManager.class);
+            final XmppConnection connection = account.getXmppConnection();
+            if (connection == null) {
+                continue;
+            }
+            final var jingleManager = connection.getManager(JingleManager.class);
             final var ongoing = jingleManager.getOngoingRtpConnection();
             if (ongoing != null) {
                 return ongoing;
@@ -739,8 +769,15 @@ public class XmppConnectionService extends Service {
 
     private void endRtpSession(final String sessionId) {
         Log.d(Config.LOGTAG, "received intent to end call with session id " + sessionId);
+        if (sessionId == null) {
+            return;
+        }
         for (final var account : this.accounts) {
-            final var jingleManager = account.getXmppConnection().getManager(JingleManager.class);
+            final XmppConnection connection = account.getXmppConnection();
+            if (connection == null) {
+                continue;
+            }
+            final var jingleManager = connection.getManager(JingleManager.class);
             jingleManager.endRtpSession(sessionId);
         }
     }
@@ -1094,6 +1131,7 @@ public class XmppConnectionService extends Service {
     @SuppressLint("TrulyRandom")
     @Override
     public void onCreate() {
+        sActiveInstance = new WeakReference<>(this);
         LibIdnXmppStringprep.setup();
         if (Compatibility.twentySix()) {
             mNotificationService.initializeChannels();
@@ -1282,6 +1320,9 @@ public class XmppConnectionService extends Service {
 
     @Override
     public void onDestroy() {
+        if (sActiveInstance.get() == this) {
+            sActiveInstance.clear();
+        }
         try {
             unregisterReceiver(this.mInternalEventReceiver);
             unregisterReceiver(this.mInternalRestrictedEventReceiver);

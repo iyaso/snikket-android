@@ -1,10 +1,16 @@
 package eu.siacs.conversations.ui;
 
+import android.Manifest;
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.util.Log;
+import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.compose.ui.platform.ComposeView;
 import androidx.core.content.ContextCompat;
@@ -14,6 +20,7 @@ import eu.siacs.conversations.Config;
 import eu.siacs.conversations.R;
 import eu.siacs.conversations.data.AppPreferencesStore;
 import eu.siacs.conversations.entities.Account;
+import eu.siacs.conversations.ui.compose.SnikketMainActivity;
 import eu.siacs.conversations.ui.compose.invite.InviteFriendActions;
 import eu.siacs.conversations.ui.compose.invite.InviteFriendHost;
 import eu.siacs.conversations.ui.compose.invite.InviteFriendUiState;
@@ -31,6 +38,50 @@ public class EasyOnboardingInviteActivity extends XmppActivity {
 
     private final MutableStateFlow<InviteFriendUiState> uiState =
             StateFlowKt.MutableStateFlow(new InviteFriendUiState());
+
+    private final ActivityResultLauncher<Intent> scanQrLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+                            final String scanned =
+                                    result.getData().getStringExtra(ScanActivity.INTENT_EXTRA_RESULT);
+                            if (scanned != null && !scanned.isBlank()) {
+                                final Intent mainIntent =
+                                        new Intent(this, SnikketMainActivity.class);
+                                mainIntent.putExtra(SnikketMainActivity.EXTRA_INVITE_URI, scanned);
+                                mainIntent.addFlags(
+                                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                                startActivity(mainIntent);
+                                finish();
+                            }
+                        }
+                    });
+
+    private final ActivityResultLauncher<String> cameraPermissionLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        if (Boolean.TRUE.equals(granted)) {
+                            scanQrLauncher.launch(new Intent(this, ScanActivity.class));
+                        } else {
+                            Toast.makeText(
+                                            this,
+                                            R.string.qr_code_scanner_needs_access_to_camera,
+                                            Toast.LENGTH_SHORT)
+                                    .show();
+                        }
+                    });
+
+    private void launchQrScanner() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                == PackageManager.PERMISSION_GRANTED) {
+            scanQrLauncher.launch(new Intent(this, ScanActivity.class));
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
+        }
+    }
 
     @Override
     public void onCreate(final Bundle bundle) {
@@ -57,6 +108,11 @@ public class EasyOnboardingInviteActivity extends XmppActivity {
                     @Override
                     public void onRetry() {
                         requestInvite();
+                    }
+
+                    @Override
+                    public void onScanQrCode() {
+                        launchQrScanner();
                     }
                 });
 

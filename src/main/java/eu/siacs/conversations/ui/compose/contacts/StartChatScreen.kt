@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -68,7 +67,6 @@ import eu.siacs.conversations.ui.compose.theme.snikketGlassBackdropSource
 fun StartChatScreen(
     onBack: () -> Unit,
     onOpenChat: (String) -> Unit,
-    onInviteFriend: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val contacts by SnikketRepository.contactsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -172,24 +170,6 @@ fun StartChatScreen(
                                 addContactError = null
                                 showAddContactDialog = true
                             },
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant,
-                        )
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = { Text("Invite a Friend", fontWeight = FontWeight.Medium) },
-                            supportingContent = { Text("Share an easy invite link or QR code") },
-                            leadingContent = {
-                                Icon(
-                                    Icons.Rounded.QrCode2,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            modifier = Modifier.clickable(onClick = onInviteFriend),
                         )
                     }
                 }

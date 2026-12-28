@@ -58,6 +58,7 @@ import eu.siacs.conversations.entities.Conversation;
 import eu.siacs.conversations.entities.Conversational;
 import eu.siacs.conversations.entities.Message;
 import eu.siacs.conversations.persistance.FileBackend;
+import eu.siacs.conversations.receiver.CallActionReceiver;
 import eu.siacs.conversations.ui.ConversationsActivity;
 import eu.siacs.conversations.ui.EditAccountActivity;
 import eu.siacs.conversations.ui.compose.SnikketMainActivity;
@@ -388,6 +389,7 @@ public class NotificationService {
         incomingCallsChannel.enableLights(true);
         incomingCallsChannel.setGroup("calls");
         incomingCallsChannel.setBypassDnd(true);
+        incomingCallsChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         incomingCallsChannel.enableVibration(true);
         incomingCallsChannel.setVibrationPattern(CALL_PATTERN);
         notificationManager.createNotificationChannel(incomingCallsChannel);
@@ -569,14 +571,6 @@ public class NotificationService {
             final AbstractJingleConnection.Id id,
             final Set<Media> media,
             final boolean onlyAlertOnce) {
-        final Intent fullScreenIntent =
-                new Intent(mXmppConnectionService, RtpSessionActivity.class);
-        fullScreenIntent.putExtra(
-                RtpSessionActivity.EXTRA_ACCOUNT, id.account.getJid().asBareJid().toString());
-        fullScreenIntent.putExtra(RtpSessionActivity.EXTRA_WITH, id.with.toString());
-        fullScreenIntent.putExtra(RtpSessionActivity.EXTRA_SESSION_ID, id.sessionId);
-        fullScreenIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        fullScreenIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
         final int channelIteration;
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             channelIteration = getCurrentIncomingCallChannelIteration(mXmppConnectionService).or(0);
@@ -592,7 +586,8 @@ public class NotificationService {
                         + onlyAlertOnce);
         final NotificationCompat.Builder builder =
                 new NotificationCompat.Builder(mXmppConnectionService, channelId);
-        if (media.contains(Media.VIDEO)) {
+        final boolean isVideoCall = media.contains(Media.VIDEO);
+        if (isVideoCall) {
             builder.setSmallIcon(R.drawable.ic_videocam_24dp);
             builder.setContentTitle(
                     mXmppConnectionService.getString(R.string.rtp_state_incoming_video_call));
@@ -602,10 +597,14 @@ public class NotificationService {
                     mXmppConnectionService.getString(R.string.rtp_state_incoming_call));
         }
         final Contact contact = id.getContact();
-        builder.setLargeIcon(
+        final String displayName = contact.getDisplayName();
+        final Bitmap avatar =
                 mXmppConnectionService
                         .getAvatarService()
-                        .get(contact, AvatarService.getSystemUiAvatarSize(mXmppConnectionService)));
+                        .get(contact, AvatarService.getSystemUiAvatarSize(mXmppConnectionService));
+        if (avatar != null) {
+            builder.setLargeIcon(avatar);
+        }
         final Uri systemAccount = contact.getSystemAccount();
         if (systemAccount != null) {
             builder.addPerson(systemAccount.toString());
@@ -619,30 +618,34 @@ public class NotificationService {
             builder.setVibrate(CALL_PATTERN);
         }
         builder.setOnlyAlertOnce(onlyAlertOnce);
-        builder.setContentText(id.account.getRoster().getContact(id.with).getDisplayName());
+        builder.setContentText(displayName);
         builder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
-        builder.setPriority(NotificationCompat.PRIORITY_HIGH);
+        builder.setPriority(NotificationCompat.PRIORITY_MAX);
         builder.setCategory(NotificationCompat.CATEGORY_CALL);
-        final PendingIntent pendingIntent = createPendingRtpSession(id, Intent.ACTION_VIEW, 101);
-        builder.setFullScreenIntent(pendingIntent, true);
-        builder.setContentIntent(pendingIntent); // old androids need this?
+        final PendingIntent fullScreenPendingIntent =
+                createPendingRtpSession(id, Intent.ACTION_VIEW, 101);
+        final PendingIntent declinePendingIntent =
+                createCallAction(
+                        id.sessionId, XmppConnectionService.ACTION_DISMISS_CALL, 102);
+        final PendingIntent answerPendingIntent =
+                createPendingRtpSession(id, RtpSessionActivity.ACTION_ACCEPT_CALL, 103);
+        builder.setFullScreenIntent(fullScreenPendingIntent, true);
+        builder.setContentIntent(fullScreenPendingIntent);
         builder.setOngoing(true);
-        builder.addAction(
-                new NotificationCompat.Action.Builder(
-                                R.drawable.ic_call_end_24dp,
-                                mXmppConnectionService.getString(R.string.dismiss_call),
-                                createCallAction(
-                                        id.sessionId,
-                                        XmppConnectionService.ACTION_DISMISS_CALL,
-                                        102))
-                        .build());
-        builder.addAction(
-                new NotificationCompat.Action.Builder(
-                                R.drawable.ic_call_24dp,
-                                mXmppConnectionService.getString(R.string.answer_call),
-                                createPendingRtpSession(
-                                        id, RtpSessionActivity.ACTION_ACCEPT_CALL, 103))
-                        .build());
+        final Person.Builder callerBuilder =
+                new Person.Builder()
+                        .setName(Strings.isNullOrEmpty(displayName) ? id.with.asBareJid().toString() : displayName)
+                        .setImportant(true);
+        if (avatar != null) {
+            callerBuilder.setIcon(IconCompat.createWithBitmap(avatar));
+        }
+        if (systemAccount != null) {
+            callerBuilder.setUri(systemAccount.toString());
+        }
+        builder.setStyle(
+                NotificationCompat.CallStyle.forIncomingCall(
+                                callerBuilder.build(), declinePendingIntent, answerPendingIntent)
+                        .setIsVideo(isVideoCall));
         modifyIncomingCall(builder);
         final Notification notification = builder.build();
         notification.audioAttributes =
@@ -703,6 +706,10 @@ public class NotificationService {
                 RtpSessionActivity.EXTRA_ACCOUNT, id.account.getJid().asBareJid().toString());
         fullScreenIntent.putExtra(RtpSessionActivity.EXTRA_WITH, id.with.toString());
         fullScreenIntent.putExtra(RtpSessionActivity.EXTRA_SESSION_ID, id.sessionId);
+        fullScreenIntent.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | Intent.FLAG_ACTIVITY_NO_USER_ACTION);
         return PendingIntent.getActivity(
                 mXmppConnectionService,
                 requestCode,
@@ -1748,11 +1755,18 @@ public class NotificationService {
     }
 
     private PendingIntent createCallAction(String sessionId, final String action, int requestCode) {
-        return pendingServiceIntent(
+        final Intent intent = new Intent(mXmppConnectionService, CallActionReceiver.class);
+        intent.setAction(action);
+        if (sessionId != null) {
+            intent.putExtra(RtpSessionActivity.EXTRA_SESSION_ID, sessionId);
+        }
+        return PendingIntent.getBroadcast(
                 mXmppConnectionService,
-                action,
                 requestCode,
-                ImmutableMap.of(RtpSessionActivity.EXTRA_SESSION_ID, sessionId));
+                intent,
+                s()
+                        ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+                        : PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     private PendingIntent createSnoozeIntent(final Conversation conversation) {

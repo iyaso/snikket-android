@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -92,6 +93,7 @@ interface InviteFriendActions {
     fun onBack()
     fun onShare()
     fun onRetry()
+    fun onScanQrCode()
 }
 
 object InviteFriendHost {
@@ -393,6 +395,28 @@ fun InviteFriendScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
+
+                        Spacer(Modifier.height(10.dp))
+
+                        SnikketSecondaryGlassButton(
+                            onClick = actions::onScanQrCode,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 380.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCodeScanner,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Scan QR Code",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
@@ -422,6 +446,19 @@ fun InviteFriendScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             },
+            actions = {
+                SnikketGlassIconButton(
+                    onClick = actions::onScanQrCode,
+                    backdropState = backdrop,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.QrCodeScanner,
+                        contentDescription = "Scan QR Code",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }
@@ -443,6 +480,7 @@ private fun InviteFriendPreview() {
                 override fun onBack() {}
                 override fun onShare() {}
                 override fun onRetry() {}
+                override fun onScanQrCode() {}
             },
         )
     }

@@ -27,8 +27,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.PeopleOutline
 import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -62,7 +60,6 @@ import eu.siacs.conversations.data.ContactUi
 import eu.siacs.conversations.data.SnikketRepository
 import eu.siacs.conversations.ui.compose.components.SnikketAvatar
 import eu.siacs.conversations.ui.compose.theme.OnlineGreen
-import eu.siacs.conversations.ui.compose.theme.SnikketGlassIconButton
 import eu.siacs.conversations.ui.compose.theme.SnikketGlassTopBar
 import eu.siacs.conversations.ui.compose.theme.SnikketGroupedCard
 import eu.siacs.conversations.ui.compose.theme.SnikketPrimaryGlassButton
@@ -73,8 +70,6 @@ import eu.siacs.conversations.ui.compose.theme.snikketGlassBackdropSource
 @Composable
 fun ContactsTabScreen(
     onOpenChat: (String) -> Unit,
-    onInviteFriend: () -> Unit,
-    onScanQrCode: () -> Unit,
     bottomBarClearance: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
@@ -178,18 +173,6 @@ fun ContactsTabScreen(
             // Quick Actions inset-grouped card
             item(key = "quick_actions") {
                 SnikketGroupedCard(modifier = Modifier.fillMaxWidth()) {
-                    ContactActionRow(
-                        icon = Icons.Rounded.QrCode2,
-                        tint = MaterialTheme.colorScheme.primary,
-                        title = "Invite a Friend",
-                        subtitle = "Share an easy invite link or QR code",
-                        onClick = onInviteFriend,
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 62.dp, end = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
                     ContactActionRow(
                         icon = Icons.Rounded.PersonAdd,
                         tint = OnlineGreen,
@@ -336,20 +319,6 @@ fun ContactsTabScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-            },
-            actions = {
-                SnikketGlassIconButton(
-                    onClick = onScanQrCode,
-                    backdropState = listBackdrop,
-                    size = 42.dp,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.QrCodeScanner,
-                        contentDescription = "Scan QR Code",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
             },
             modifier = Modifier.align(Alignment.TopCenter),
         )

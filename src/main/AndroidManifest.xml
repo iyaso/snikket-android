@@ -140,6 +140,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".receiver.CallActionReceiver"
+            android:exported="false" />
+
         <activity
             android:enabled="false"
             android:name=".ui.UnifiedPushDistributor"
@@ -395,7 +399,9 @@
             android:autoRemoveFromRecents="true"
             android:enableOnBackInvokedCallback="false"
             android:launchMode="singleInstance"
-            android:supportsPictureInPicture="true" />
+            android:showWhenLocked="true"
+            android:supportsPictureInPicture="true"
+            android:turnScreenOn="true" />
         <activity
             android:name=".ui.ImportBackupActivity"
             android:exported="true"
