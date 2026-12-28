@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,9 +37,11 @@ import androidx.compose.material.icons.rounded.Done
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +71,10 @@ import coil3.compose.AsyncImage
 import eu.siacs.conversations.data.DeliveryStatus
 import eu.siacs.conversations.data.MessageUi
 import eu.siacs.conversations.data.ReactionGroupUi
+import eu.siacs.conversations.data.SnikketRepository
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassPill
 import eu.siacs.conversations.ui.compose.theme.SnikketThemeDefaults
+import eu.siacs.conversations.ui.compose.theme.snikketGlassSurface
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -113,10 +119,13 @@ fun MessageBubbleItem(
     var triggeredHaptic by remember { mutableStateOf(false) }
     val replyThresholdPx = 120f
 
-    val topStart = if (!message.isOutgoing && message.groupedWithPrev) 6.dp else 20.dp
-    val bottomStart = if (!message.isOutgoing && message.groupedWithNext) 6.dp else if (!message.isOutgoing) 5.dp else 20.dp
-    val topEnd = if (message.isOutgoing && message.groupedWithPrev) 6.dp else 20.dp
-    val bottomEnd = if (message.isOutgoing && message.groupedWithNext) 6.dp else if (message.isOutgoing) 5.dp else 20.dp
+    // Exact snikket-ios bubble radii: Radius.bubble = 18dp, Radius.bubbleTail = 6dp
+    val big = 18.dp
+    val small = 6.dp
+    val topStart = if (!message.isOutgoing && message.groupedWithPrev) small else big
+    val bottomStart = if (!message.isOutgoing && !message.groupedWithNext) small else big
+    val topEnd = if (message.isOutgoing && message.groupedWithPrev) small else big
+    val bottomEnd = if (message.isOutgoing && !message.groupedWithNext) small else big
     val bubbleShape = RoundedCornerShape(
         topStart = topStart,
         topEnd = topEnd,
@@ -168,7 +177,7 @@ fun MessageBubbleItem(
                 )
             },
     ) {
-        // Swipe-to-reply indicator revealed on right edge
+        // Swipe-to-reply Liquid Glass indicator revealed on right edge
         val revealAlpha = (abs(dragOffset.value) / replyThresholdPx).coerceIn(0f, 1f)
         if (revealAlpha > 0.05f) {
             Box(
@@ -177,14 +186,13 @@ fun MessageBubbleItem(
                     .padding(end = 8.dp)
                     .alpha(revealAlpha)
                     .size(34.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .snikketGlassSurface(shape = CircleShape, tint = MaterialTheme.colorScheme.primary),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.Reply,
                     contentDescription = "Reply",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -196,19 +204,36 @@ fun MessageBubbleItem(
                 .offset { IntOffset(dragOffset.value.roundToInt(), 0) },
             horizontalAlignment = if (message.isOutgoing) Alignment.End else Alignment.Start,
         ) {
-            Surface(
-                shape = bubbleShape,
-                color = bubbleBg,
-                tonalElevation = if (message.isOutgoing) 0.dp else 1.dp,
-                shadowElevation = if (message.isOutgoing) 0.dp else 0.5.dp,
+            // Clean flat modern chat bubbles (zero 3D gradients or heavy shadows)
+            val bubbleMod = if (message.isOutgoing) {
+                Modifier
+                    .clip(bubbleShape)
+                    .background(bubbleBg)
+            } else {
+                Modifier
+                    .clip(bubbleShape)
+                    .background(bubbleBg)
+                    .border(
+                        width = 0.5.dp,
+                        color = chatColors.incomingBubbleBorder,
+                        shape = bubbleShape,
+                    )
+            }
+
+            val hasVisualMedia = (message.isImage || message.isVideo) && message.filePath != null
+            val hasCaption = message.body.isNotBlank() && !SnikketRepository.isSerializedMediaMetadata(message.body)
+            val isCaptionlessVisualMedia = hasVisualMedia && !hasCaption && message.quotedBody.isNullOrBlank() &&
+                !(isGroup && !message.isOutgoing && !message.groupedWithPrev)
+
+            Box(
                 modifier = Modifier
                     .widthIn(min = 76.dp, max = 304.dp)
-                    .clip(bubbleShape)
+                    .then(bubbleMod)
                     .combinedClickable(
                         onClick = {
                             if (message.deliveryStatus == DeliveryStatus.FAILED) {
                                 onRetryFailed()
-                            } else if ((message.isImage || message.isVideo) && message.filePath != null) {
+                            } else if (hasVisualMedia) {
                                 onMediaClick(message.uuid)
                             } else if (message.isAudio && (message.filePath != null || message.canDownload || message.isDownloading)) {
                                 onAudioToggle()
@@ -222,8 +247,8 @@ fun MessageBubbleItem(
             ) {
                 Column(
                     modifier = Modifier.padding(
-                        horizontal = if (message.isImage && message.body.isBlank()) 4.dp else 12.dp,
-                        vertical = if (message.isImage && message.body.isBlank()) 4.dp else 8.dp,
+                        horizontal = if (isCaptionlessVisualMedia) 3.dp else 12.dp,
+                        vertical = if (isCaptionlessVisualMedia) 3.dp else 8.dp,
                     ),
                 ) {
                     // Sender name inside group chats
@@ -247,40 +272,46 @@ fun MessageBubbleItem(
                                 .fillMaxWidth()
                                 .padding(bottom = 6.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(contentColor.copy(alpha = 0.12f))
+                                .background(
+                                    if (message.isOutgoing) {
+                                        Color.White.copy(alpha = 0.14f)
+                                    } else {
+                                        contentColor.copy(alpha = 0.06f)
+                                    },
+                                )
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .width(3.dp)
+                                    .width(2.5.dp)
                                     .height(26.dp)
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(if (message.isOutgoing) Color.White else chatColors.replyBarAccent),
+                                    .background(if (message.isOutgoing) Color.White.copy(alpha = 0.8f) else chatColors.replyBarAccent),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = message.quotedBody,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = contentColor.copy(alpha = 0.9f),
+                                color = contentColor.copy(alpha = 0.88f),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
 
-                    // Media / Audio / File content
+                    // Media / Audio / File / Text content
                     when {
-                        (message.isImage || message.isVideo) && message.filePath != null -> {
+                        hasVisualMedia -> {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(210.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .height(220.dp)
+                                    .clip(RoundedCornerShape(if (isCaptionlessVisualMedia) 15.dp else 12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                             ) {
                                 AsyncImage(
-                                    model = File(message.filePath),
+                                    model = File(message.filePath!!),
                                     contentDescription = if (message.isVideo) "Video" else "Photo",
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.matchParentSize(),
@@ -290,8 +321,7 @@ fun MessageBubbleItem(
                                         modifier = Modifier
                                             .align(Alignment.Center)
                                             .size(48.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.55f)),
+                                            .snikketGlassSurface(shape = CircleShape, forceDark = true),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
@@ -302,14 +332,94 @@ fun MessageBubbleItem(
                                         )
                                     }
                                 }
+                                // Sleek translucent timestamp overlay on captionless photos/videos
+                                if (!hasCaption) {
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(8.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.50f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        if (message.isEdited) {
+                                            Text(
+                                                text = "edited",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.88f),
+                                                fontSize = 10.sp,
+                                            )
+                                        }
+                                        Text(
+                                            text = message.formattedTime,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            fontSize = 10.5.sp,
+                                        )
+                                        if (message.isOutgoing) {
+                                            BubbleStatusTick(status = message.deliveryStatus, tint = Color.White)
+                                        }
+                                    }
+                                }
                             }
-                            if (message.body.isNotBlank() && !message.body.startsWith("http")) {
+                            if (hasCaption) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = message.body,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = contentColor,
                                 )
+                            }
+                        }
+
+                        message.isImage || message.isVideo -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(vertical = 2.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(contentColor.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (message.isDownloading) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            color = contentColor,
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (message.isVideo) Icons.Rounded.Videocam else Icons.Rounded.Image,
+                                            contentDescription = null,
+                                            tint = contentColor,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (message.isVideo) "Video" else "Photo",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = contentColor,
+                                    )
+                                    val sub = when {
+                                        message.isDownloading -> "Downloading…"
+                                        message.fileSize > 0 -> formatFileSize(message.fileSize)
+                                        else -> "Media attachment"
+                                    }
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = metaColor,
+                                    )
+                                }
                             }
                         }
 
@@ -380,30 +490,32 @@ fun MessageBubbleItem(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(3.dp))
+                    if (!(hasVisualMedia && !hasCaption)) {
+                        Spacer(modifier = Modifier.height(3.dp))
 
-                    // Compact inline timestamp + delivery ticks
-                    Row(
-                        modifier = Modifier.align(Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (message.isEdited) {
+                        // Compact inline timestamp + delivery ticks
+                        Row(
+                            modifier = Modifier.align(Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            if (message.isEdited) {
+                                Text(
+                                    text = "edited",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = metaColor,
+                                    fontSize = 10.sp,
+                                )
+                            }
                             Text(
-                                text = "edited",
+                                text = message.formattedTime,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = metaColor,
-                                fontSize = 10.sp,
+                                fontSize = 10.5.sp,
                             )
-                        }
-                        Text(
-                            text = message.formattedTime,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = metaColor,
-                            fontSize = 10.5.sp,
-                        )
-                        if (message.isOutgoing) {
-                            BubbleStatusTick(status = message.deliveryStatus, tint = metaColor)
+                            if (message.isOutgoing) {
+                                BubbleStatusTick(status = message.deliveryStatus, tint = metaColor)
+                            }
                         }
                     }
                 }
@@ -544,21 +656,24 @@ private fun ReactionPill(
     reaction: ReactionGroupUi,
     onClick: () -> Unit,
 ) {
-    val bg = if (reaction.reactedByMe) {
-        MaterialTheme.colorScheme.primaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
     val borderColor = if (reaction.reactedByMe) {
-        MaterialTheme.colorScheme.primary
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
     } else {
         Color.Transparent
     }
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(50))
+            .snikketGlassSurface(
+                shape = CircleShape,
+                tint = if (reaction.reactedByMe) MaterialTheme.colorScheme.primary else null,
+            )
+            .then(
+                if (reaction.reactedByMe) {
+                    Modifier.border(1.dp, borderColor, CircleShape)
+                } else {
+                    Modifier
+                },
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -622,15 +737,14 @@ fun DateHeaderPill(label: String, modifier: Modifier = Modifier) {
             .padding(vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = chatColors.datePillBackground,
+        SnikketGlassPill(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = chatColors.datePillText,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
     }
@@ -644,15 +758,13 @@ private fun SystemEventPill(text: String, modifier: Modifier = Modifier) {
             .padding(vertical = 6.dp, horizontal = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+        SnikketGlassPill(
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
         ) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
             )
         }
     }
@@ -683,27 +795,20 @@ private fun CallEventPill(
             .padding(vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        SnikketGlassPill(
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = "$text · $time",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = "$text · $time",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }

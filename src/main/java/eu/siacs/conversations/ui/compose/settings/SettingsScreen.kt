@@ -1,29 +1,43 @@
 package eu.siacs.conversations.ui.compose.settings
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DoneAll
-import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
@@ -35,22 +49,13 @@ import androidx.compose.material.icons.rounded.VpnLock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,9 +63,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.siacs.conversations.BuildConfig
@@ -71,18 +82,32 @@ import eu.siacs.conversations.data.SnikketRepository
 import eu.siacs.conversations.data.ThemeMode
 import eu.siacs.conversations.entities.Account
 import eu.siacs.conversations.ui.compose.components.SnikketAvatar
+import eu.siacs.conversations.ui.compose.theme.AwayAmber
+import eu.siacs.conversations.ui.compose.theme.BusyRed
+import eu.siacs.conversations.ui.compose.theme.DarkSurfaceContainerHigh
+import eu.siacs.conversations.ui.compose.theme.OnlineGreen
+import eu.siacs.conversations.ui.compose.theme.SnikketBlue
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassIconButton
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassTopBar
+import eu.siacs.conversations.ui.compose.theme.SnikketGroupedCard
+import eu.siacs.conversations.ui.compose.theme.SnikketPrimaryGlassButton
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
+import eu.siacs.conversations.ui.compose.theme.SnikketThemeDefaults
+import eu.siacs.conversations.ui.compose.theme.rememberSnikketGlassBackdropState
+import eu.siacs.conversations.ui.compose.theme.snikketGlassBackdropSource
+import eu.siacs.conversations.ui.compose.theme.snikketGlassSurface
 import eu.siacs.conversations.update.AppUpdateController
 import eu.siacs.conversations.update.AppUpdateState
 
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onInviteFriend: () -> Unit,
     onOpenLegacyAdvancedSettings: () -> Unit,
     onOpenManageAccounts: () -> Unit,
     onOpenBackupImport: () -> Unit,
     onSignedOut: () -> Unit,
+    bottomBarClearance: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -99,7 +124,6 @@ fun SettingsScreen(
         onInviteFriend = onInviteFriend,
         onUpdateDisplayName = { SnikketRepository.updateDisplayName(it) },
         onThemeModeChanged = { AppPreferencesStore.setThemeMode(context, it) },
-        onDynamicColorsChanged = { AppPreferencesStore.setDynamicColors(context, it) },
         onReadReceiptsChanged = { AppPreferencesStore.setReadReceipts(context, it) },
         onTypingIndicatorsChanged = { AppPreferencesStore.setTypingIndicators(context, it) },
         onVibrateChanged = { AppPreferencesStore.setNotificationsVibrate(context, it) },
@@ -115,21 +139,20 @@ fun SettingsScreen(
             SnikketRepository.signOutCurrentAccount()
             onSignedOut()
         },
+        bottomBarClearance = bottomBarClearance,
         modifier = modifier,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreenContent(
     account: AccountUi?,
     prefs: AppPreferencesState,
     isCheckingUpdates: Boolean = false,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onInviteFriend: () -> Unit,
     onUpdateDisplayName: (String) -> Unit,
     onThemeModeChanged: (ThemeMode) -> Unit,
-    onDynamicColorsChanged: (Boolean) -> Unit,
     onReadReceiptsChanged: (Boolean) -> Unit,
     onTypingIndicatorsChanged: (Boolean) -> Unit,
     onVibrateChanged: (Boolean) -> Unit,
@@ -142,262 +165,234 @@ fun SettingsScreenContent(
     onOpenBackupImport: () -> Unit,
     onCheckForUpdates: () -> Unit = {},
     onSignOut: () -> Unit,
+    bottomBarClearance: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     var showEditNameDialog by remember { mutableStateOf(false) }
     var editNameText by remember(account?.displayName) { mutableStateOf(account?.displayName.orEmpty()) }
     var showSignOutConfirm by remember { mutableStateOf(false) }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
+    val listBackdrop = rememberSnikketGlassBackdropState()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .snikketGlassBackdropSource(listBackdrop),
+            contentPadding = PaddingValues(
+                top = statusTop + 62.dp,
+                start = 16.dp,
+                end = 16.dp,
+                bottom = navBottom + bottomBarClearance + 20.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Profile Card
+            // Centered Profile Hero matching right Dark screenshot!
             if (account != null) {
-                item(key = "profile_card") {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth(),
+                item(key = "profile_hero") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SnikketAvatar(
-                                name = account.displayName,
-                                seed = account.jid,
-                                size = 58.dp,
-                                isOnline = account.isOnline,
-                            )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = account.displayName,
-                                    style = MaterialTheme.typography.titleLarge,
-                                )
-                                Text(
-                                    text = "@${account.username} · ${account.server}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            IconButton(onClick = { showEditNameDialog = true }) {
-                                Icon(Icons.Rounded.Edit, contentDescription = "Edit display name")
-                            }
-                            IconButton(onClick = onInviteFriend) {
-                                Icon(Icons.Rounded.QrCode2, contentDescription = "Invite friend")
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Appearance Section
-            item(key = "appearance") {
-                SettingsSectionCard(title = "Appearance") {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                Icons.Rounded.DarkMode,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Text("Theme", style = MaterialTheme.typography.bodyLarge)
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            ThemeMode.entries.forEachIndexed { idx, mode ->
-                                val label = when (mode) {
-                                    ThemeMode.SYSTEM -> "System"
-                                    ThemeMode.LIGHT -> "Light"
-                                    ThemeMode.DARK -> "Dark"
-                                }
-                                SegmentedButton(
-                                    selected = prefs.themeMode == mode,
-                                    onClick = { onThemeModeChanged(mode) },
-                                    shape = SegmentedButtonDefaults.itemShape(idx, ThemeMode.entries.size),
-                                    label = { Text(label) },
-                                )
-                            }
-                        }
-                    }
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                        ToggleSettingRow(
-                            icon = Icons.Rounded.ColorLens,
-                            title = "Dynamic colors",
-                            subtitle = "Match your phone wallpaper colors",
-                            checked = prefs.dynamicColors,
-                            onCheckedChange = onDynamicColorsChanged,
+                        SnikketAvatar(
+                            name = account.displayName,
+                            seed = account.jid,
+                            size = 86.dp,
+                            isOnline = account.isOnline,
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = account.displayName,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = "@${account.username} · ${account.server}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
             }
 
-            // Everyday Privacy & Chat Section
+            // Appearance Card (Consistent Liquid Glass Theme — System / Light / Dark)
+            item(key = "appearance") {
+                SnikketGroupedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            ColoredIconBadge(Icons.Rounded.DarkMode, Color(0xFF7C3AED))
+                            Text(
+                                text = "Appearance",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        ThemeModeSegmentedControl(
+                            selectedMode = prefs.themeMode,
+                            onSelect = onThemeModeChanged,
+                        )
+                    }
+                }
+            }
+
+            // Chat & Privacy Card with vibrant iOS/Telegram colored circular icon badges
             item(key = "privacy_and_chat") {
-                SettingsSectionCard(title = "Chat & Privacy") {
-                    ToggleSettingRow(
+                SnikketGroupedCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsToggleRow(
                         icon = Icons.Rounded.DoneAll,
+                        badgeColor = SnikketBlue,
                         title = "Read receipts",
-                        subtitle = "Show others when you've read their messages",
+                        subtitle = "Show when you've read messages",
                         checked = prefs.readReceipts,
                         onCheckedChange = onReadReceiptsChanged,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ToggleSettingRow(
+                    SettingsRowDivider()
+                    SettingsToggleRow(
                         icon = Icons.Rounded.Notifications,
+                        badgeColor = OnlineGreen,
                         title = "Typing indicators",
-                        subtitle = "Show when you are typing a message",
+                        subtitle = "Show when you are typing",
                         checked = prefs.typingIndicators,
                         onCheckedChange = onTypingIndicatorsChanged,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ToggleSettingRow(
+                    SettingsRowDivider()
+                    SettingsToggleRow(
                         icon = Icons.Rounded.Notifications,
+                        badgeColor = Color(0xFFEC4899),
                         title = "Vibrate on notification",
                         subtitle = "Subtle vibration for incoming messages",
                         checked = prefs.notificationsVibrate,
                         onCheckedChange = onVibrateChanged,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ToggleSettingRow(
+                    SettingsRowDivider()
+                    SettingsToggleRow(
                         icon = Icons.Rounded.Keyboard,
+                        badgeColor = AwayAmber,
                         title = "Enter key sends",
-                        subtitle = "Press Enter on keyboard to send immediately",
+                        subtitle = "Press Enter to send immediately",
                         checked = prefs.enterIsSend,
                         onCheckedChange = onEnterIsSendChanged,
                     )
                 }
             }
 
-            // Account & Backup
+            // Account & Backup Card
             item(key = "account_backup") {
-                SettingsSectionCard(title = "Account") {
-                    ListItem(
-                        headlineContent = { Text("Restore from backup") },
-                        supportingContent = { Text("Import an encrypted backup file") },
-                        leadingContent = {
-                            Icon(Icons.Rounded.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        },
-                        modifier = Modifier.clickable(onClick = onOpenBackupImport),
+                SnikketGroupedCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsNavRow(
+                        icon = Icons.Rounded.QrCode2,
+                        badgeColor = SnikketBlue,
+                        title = "Invite a Friend",
+                        subtitle = "Share your QR code or invite link",
+                        onClick = onInviteFriend,
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    ListItem(
-                        headlineContent = {
-                            Text("Sign out", color = MaterialTheme.colorScheme.error)
-                        },
-                        supportingContent = { Text("Remove this account from this device") },
-                        leadingContent = {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.Logout,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                            )
-                        },
-                        modifier = Modifier.clickable { showSignOutConfirm = true },
+                    SettingsRowDivider()
+                    SettingsNavRow(
+                        icon = Icons.Rounded.Backup,
+                        badgeColor = Color(0xFF06B6D4),
+                        title = "Restore from Backup",
+                        subtitle = "Import an encrypted backup file",
+                        onClick = onOpenBackupImport,
+                    )
+                    SettingsRowDivider()
+                    SettingsNavRow(
+                        icon = Icons.AutoMirrored.Rounded.Logout,
+                        badgeColor = BusyRed,
+                        title = "Sign Out",
+                        titleColor = MaterialTheme.colorScheme.error,
+                        subtitle = "Remove this account from this device",
+                        onClick = { showSignOutConfirm = true },
                     )
                 }
             }
 
-            // Opt-in Advanced Section (Hidden by default for everyday simplicity!)
+            // Advanced Card
             item(key = "advanced_section") {
-                SettingsSectionCard(title = "Advanced") {
-                    ToggleSettingRow(
+                SnikketGroupedCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsToggleRow(
                         icon = Icons.Rounded.Tune,
-                        title = "Show advanced options",
-                        subtitle = "Power-user encryption keys, Tor, and server settings",
+                        badgeColor = Color(0xFF6366F1),
+                        title = "Advanced Options",
+                        subtitle = "Encryption keys, Tor, and server settings",
                         checked = prefs.advancedModeEnabled,
                         onCheckedChange = onAdvancedModeChanged,
                     )
                     AnimatedVisibility(visible = prefs.advancedModeEnabled) {
                         Column {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            ToggleSettingRow(
+                            SettingsRowDivider()
+                            SettingsToggleRow(
                                 icon = Icons.Rounded.VpnLock,
+                                badgeColor = Color(0xFF8B5CF6),
                                 title = "Connect via Tor (Orbot)",
-                                subtitle = "Route server connections through Tor",
+                                subtitle = "Route server traffic through Tor",
                                 checked = prefs.useTor,
                                 onCheckedChange = onUseTorChanged,
                             )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            ToggleSettingRow(
+                            SettingsRowDivider()
+                            SettingsToggleRow(
                                 icon = Icons.Rounded.Lock,
+                                badgeColor = OnlineGreen,
                                 title = "Require TLS 1.3",
                                 subtitle = "Enforce strong transport encryption",
                                 checked = prefs.requireTls13,
                                 onCheckedChange = onRequireTls13Changed,
                             )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            ListItem(
-                                headlineContent = { Text("Manage all accounts") },
-                                supportingContent = { Text("Add multiple accounts or inspect server info") },
-                                leadingContent = { Icon(Icons.Rounded.Security, contentDescription = null) },
-                                modifier = Modifier.clickable(onClick = onOpenManageAccounts),
+                            SettingsRowDivider()
+                            SettingsNavRow(
+                                icon = Icons.Rounded.Security,
+                                badgeColor = SnikketBlue,
+                                title = "Manage All Accounts",
+                                subtitle = "Multiple accounts & server info",
+                                onClick = onOpenManageAccounts,
                             )
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                            ListItem(
-                                headlineContent = { Text("All XMPP & OMEMO settings") },
-                                supportingContent = { Text("Certificates, UnifiedPush, and legacy preferences") },
-                                leadingContent = { Icon(Icons.Rounded.Code, contentDescription = null) },
-                                modifier = Modifier.clickable(onClick = onOpenLegacyAdvancedSettings),
+                            SettingsRowDivider()
+                            SettingsNavRow(
+                                icon = Icons.Rounded.Code,
+                                badgeColor = Color(0xFF64748B),
+                                title = "All XMPP & OMEMO Settings",
+                                subtitle = "Certificates, UnifiedPush & legacy prefs",
+                                onClick = onOpenLegacyAdvancedSettings,
                             )
                         }
                     }
                 }
             }
 
-            // App Updates
+            // App Updates Card
             item(key = "updates") {
-                SettingsSectionCard(title = "App Updates") {
-                    ListItem(
-                        headlineContent = { Text("Check for updates") },
-                        supportingContent = {
-                            Text(
-                                if (isCheckingUpdates) {
-                                    "Checking for new releases..."
-                                } else {
-                                    "Current version: ${BuildConfig.VERSION_NAME}"
-                                },
-                            )
+                SnikketGroupedCard(modifier = Modifier.fillMaxWidth()) {
+                    SettingsNavRow(
+                        icon = Icons.Rounded.SystemUpdate,
+                        badgeColor = Color(0xFF14B8A6),
+                        title = "Check for Updates",
+                        subtitle = if (isCheckingUpdates) {
+                            "Checking for new releases…"
+                        } else {
+                            "Version ${BuildConfig.VERSION_NAME}"
                         },
-                        leadingContent = {
-                            Icon(
-                                Icons.Rounded.SystemUpdate,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        },
-                        modifier = Modifier.clickable(enabled = !isCheckingUpdates, onClick = onCheckForUpdates),
+                        enabled = !isCheckingUpdates,
+                        onClick = onCheckForUpdates,
                     )
                 }
             }
 
-            // Subtle Footer
+            // Footer
             item(key = "about_footer") {
                 Column(
                     modifier = Modifier
@@ -411,19 +406,90 @@ fun SettingsScreenContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "End-to-end encrypted automatically with OMEMO",
+                        text = "End-to-end encryption is managed automatically.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     )
                 }
             }
         }
+
+        // Detached Floating Top Pills: QR circle on left + "Edit" capsule on right (matches reference!)
+        SnikketGlassTopBar(
+            backdropState = listBackdrop,
+            fadeColor = MaterialTheme.colorScheme.background,
+            centerTitle = true,
+            navigationIcon = {
+                if (onBack != null) {
+                    SnikketGlassIconButton(
+                        onClick = onBack,
+                        backdropState = listBackdrop,
+                        size = 42.dp,
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                } else {
+                    SnikketGlassIconButton(
+                        onClick = onInviteFriend,
+                        backdropState = listBackdrop,
+                        size = 42.dp,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.QrCode2,
+                            contentDescription = "Invite QR",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            },
+            title = {
+                if (account == null) {
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            },
+            actions = {
+                if (account != null) {
+                    Box(
+                        modifier = Modifier
+                            .snikketGlassSurface(
+                                shape = CircleShape,
+                                backdropState = listBackdrop,
+                                blurRadius = 22.dp,
+                                shadowElevation = 2.dp,
+                            )
+                            .clickable { showEditNameDialog = true }
+                            .padding(horizontal = 16.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Edit",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 
     if (showEditNameDialog) {
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            title = { Text("Edit display name") },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Edit display name", fontWeight = FontWeight.SemiBold) },
             text = {
                 OutlinedTextField(
                     value = editNameText,
@@ -435,13 +501,16 @@ fun SettingsScreenContent(
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    if (editNameText.isNotBlank()) {
-                        onUpdateDisplayName(editNameText)
-                    }
-                    showEditNameDialog = false
-                }) {
-                    Text("Save")
+                SnikketPrimaryGlassButton(
+                    onClick = {
+                        if (editNameText.isNotBlank()) {
+                            onUpdateDisplayName(editNameText)
+                        }
+                        showEditNameDialog = false
+                    },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Text("Save", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
@@ -455,13 +524,15 @@ fun SettingsScreenContent(
     if (showSignOutConfirm) {
         AlertDialog(
             onDismissRequest = { showSignOutConfirm = false },
-            title = { Text("Sign out?") },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Sign out?", fontWeight = FontWeight.SemiBold) },
             text = {
                 Text("This will remove your account from this device. Make sure you remember your password or have a backup before signing out.")
             },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = CircleShape,
                     onClick = {
                         showSignOutConfirm = false
                         onSignOut()
@@ -480,62 +551,208 @@ fun SettingsScreenContent(
 }
 
 @Composable
-private fun SettingsSectionCard(
-    title: String,
-    content: @Composable () -> Unit,
+private fun ThemeModeSegmentedControl(
+    selectedMode: ThemeMode,
+    onSelect: (ThemeMode) -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp),
+    val isDark = SnikketThemeDefaults.isDarkTheme
+    val entries = ThemeMode.entries
+    val selectedIndex = entries.indexOf(selectedMode).coerceAtLeast(0)
+    val indicatorColor = if (isDark) DarkSurfaceContainerHigh else MaterialTheme.colorScheme.surface
+    val indicatorBorder = if (isDark) {
+        Color.White.copy(alpha = 0.08f)
+    } else {
+        Color.Black.copy(alpha = 0.06f)
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(3.dp),
+    ) {
+        val segmentWidth = maxWidth / entries.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+            label = "theme_segment_offset",
         )
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                content()
+
+        // Flat sliding pill indicator
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(indicatorColor)
+                .border(0.5.dp, indicatorBorder, CircleShape),
+        )
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            entries.forEach { mode ->
+                val selected = mode == selectedMode
+                val label = when (mode) {
+                    ThemeMode.SYSTEM -> "System"
+                    ThemeMode.LIGHT -> "Light"
+                    ThemeMode.DARK -> "Dark"
+                }
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    label = "theme_segment_text",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onSelect(mode) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = textColor,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ToggleSettingRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun SettingsRowDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 62.dp, end = 16.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+    )
+}
+
+@Composable
+private fun ColoredIconBadge(
+    icon: ImageVector,
+    color: Color,
+) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    icon: ImageVector,
+    badgeColor: Color,
+    title: String,
+    subtitle: String,
+    titleColor: Color = MaterialTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ColoredIconBadge(icon = icon, color = badgeColor)
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: ImageVector,
+    badgeColor: Color,
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = { Text(subtitle) },
-        leadingContent = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        },
-        trailingContent = {
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
-        },
-        modifier = Modifier.clickable { onCheckedChange(!checked) },
-    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ColoredIconBadge(icon = icon, color = badgeColor)
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun SettingsScreenPreview() {
-    SnikketTheme(darkTheme = false) {
+private fun SettingsScreenDarkPreview() {
+    SnikketTheme(darkTheme = true) {
         SettingsScreenContent(
             account = AccountUi(
                 uuid = "1",
                 jid = "alex@chat.example.org",
                 username = "alex",
                 server = "chat.example.org",
-                displayName = "Alex Rivera",
+                displayName = "Alex Johnson",
                 status = Account.State.ONLINE,
                 isOnline = true,
                 isConnecting = false,
@@ -545,11 +762,10 @@ private fun SettingsScreenPreview() {
                 ownFingerprint = null,
             ),
             prefs = AppPreferencesState(),
-            onBack = {},
+            onBack = null,
             onInviteFriend = {},
             onUpdateDisplayName = {},
             onThemeModeChanged = {},
-            onDynamicColorsChanged = {},
             onReadReceiptsChanged = {},
             onTypingIndicatorsChanged = {},
             onVibrateChanged = {},

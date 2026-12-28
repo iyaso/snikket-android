@@ -31,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -53,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.siacs.conversations.data.AppPreferencesStore
 import eu.siacs.conversations.data.ThemeMode
 import eu.siacs.conversations.ui.compose.components.SnikketAvatar
+import eu.siacs.conversations.ui.compose.theme.SnikketGroupedCard
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
 import kotlinx.coroutines.flow.StateFlow
 
@@ -83,6 +83,7 @@ object ShareWithHost {
         stateFlow: StateFlow<ShareWithUiState>,
         actions: ShareWithActions,
     ) {
+        AppPreferencesStore.init(composeView.context)
         composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         composeView.setContent {
             val prefs by AppPreferencesStore.state.collectAsStateWithLifecycle()
@@ -92,7 +93,7 @@ object ShareWithHost {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            SnikketTheme(darkTheme = isDark, dynamicColor = prefs.dynamicColors) {
+            SnikketTheme(darkTheme = isDark) {
                 val state by stateFlow.collectAsStateWithLifecycle()
                 ShareWithScreen(state = state, actions = actions)
             }
@@ -152,9 +153,8 @@ fun ShareWithScreen(
                 .padding(innerPadding),
         ) {
             if (state.shareSummary.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                SnikketGroupedCard(
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),

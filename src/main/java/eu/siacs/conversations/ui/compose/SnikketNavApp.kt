@@ -2,13 +2,21 @@ package eu.siacs.conversations.ui.compose
 
 import android.net.Uri
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -20,7 +28,6 @@ import eu.siacs.conversations.data.AppPreferencesStore
 import eu.siacs.conversations.data.ThemeMode
 import eu.siacs.conversations.ui.compose.chat.ChatScreen
 import eu.siacs.conversations.ui.compose.chat.ChatViewModel
-import eu.siacs.conversations.ui.compose.chats.ChatsScreen
 import eu.siacs.conversations.ui.compose.chats.ChatsViewModel
 import eu.siacs.conversations.ui.compose.contacts.StartChatScreen
 import eu.siacs.conversations.ui.compose.details.ChatDetailsScreen
@@ -35,13 +42,37 @@ import eu.siacs.conversations.ui.compose.update.AppUpdateOverlay
 import eu.siacs.conversations.update.AppUpdateController
 import kotlinx.serialization.Serializable
 
-private const val NAV_ENTER_DURATION_MS = 220
-private const val NAV_EXIT_DURATION_MS = 180
+private const val NAV_ENTER_DURATION_MS = 320
+private const val NAV_EXIT_DURATION_MS = 260
 
-private fun navContentTransform(): ContentTransform =
+private fun navPushTransform(): ContentTransform =
     ContentTransform(
-        targetContentEnter = fadeIn(animationSpec = tween(NAV_ENTER_DURATION_MS)),
-        initialContentExit = fadeOut(animationSpec = tween(NAV_EXIT_DURATION_MS)),
+        targetContentEnter = slideInHorizontally(
+            animationSpec = tween(NAV_ENTER_DURATION_MS, easing = FastOutSlowInEasing),
+            initialOffsetX = { fullWidth -> (fullWidth * 0.28f).toInt() },
+        ) + fadeIn(animationSpec = tween(220)),
+        initialContentExit = slideOutHorizontally(
+            animationSpec = tween(NAV_EXIT_DURATION_MS, easing = FastOutSlowInEasing),
+            targetOffsetX = { fullWidth -> -(fullWidth * 0.12f).toInt() },
+        ) + scaleOut(
+            animationSpec = tween(NAV_EXIT_DURATION_MS, easing = FastOutSlowInEasing),
+            targetScale = 0.96f,
+        ) + fadeOut(animationSpec = tween(200)),
+    )
+
+private fun navPopTransform(): ContentTransform =
+    ContentTransform(
+        targetContentEnter = slideInHorizontally(
+            animationSpec = tween(NAV_ENTER_DURATION_MS, easing = FastOutSlowInEasing),
+            initialOffsetX = { fullWidth -> -(fullWidth * 0.14f).toInt() },
+        ) + scaleIn(
+            animationSpec = tween(NAV_ENTER_DURATION_MS, easing = FastOutSlowInEasing),
+            initialScale = 0.96f,
+        ) + fadeIn(animationSpec = tween(220)),
+        initialContentExit = slideOutHorizontally(
+            animationSpec = tween(NAV_EXIT_DURATION_MS, easing = FastOutSlowInEasing),
+            targetOffsetX = { fullWidth -> (fullWidth * 0.30f).toInt() },
+        ) + fadeOut(animationSpec = tween(180)),
     )
 
 @Serializable
@@ -101,6 +132,7 @@ fun SnikketNavApp(
 
     val startRoute: SnikketRoute = if (!isLoggedIn) SnikketRoute.Onboarding else SnikketRoute.Chats
     val backStack = rememberNavBackStack(startRoute)
+    var selectedTab by rememberSaveable { mutableStateOf(MainTab.CHATS) }
 
     fun push(route: SnikketRoute) {
         if (backStack.lastOrNull() != route) {
@@ -139,6 +171,7 @@ fun SnikketNavApp(
 
     LaunchedEffect(initialConversationUuid, isLoggedIn) {
         if (isLoggedIn && !initialConversationUuid.isNullOrBlank()) {
+            selectedTab = MainTab.CHATS
             val top = backStack.lastOrNull()
             if (top !is SnikketRoute.Chat || top.conversationUuid != initialConversationUuid) {
                 push(SnikketRoute.Chat(initialConversationUuid))
@@ -146,16 +179,13 @@ fun SnikketNavApp(
         }
     }
 
-    SnikketTheme(
-        darkTheme = isDarkTheme,
-        dynamicColor = prefs.dynamicColors,
-    ) {
+    SnikketTheme(darkTheme = isDarkTheme) {
         NavDisplay(
             backStack = backStack,
             onBack = { popBack() },
-            transitionSpec = { navContentTransform() },
-            popTransitionSpec = { navContentTransform() },
-            predictivePopTransitionSpec = { navContentTransform() },
+            transitionSpec = { navPushTransform() },
+            popTransitionSpec = { navPopTransform() },
+            predictivePopTransitionSpec = { navPopTransform() },
             entryProvider = entryProvider {
                 entry<SnikketRoute.Onboarding> {
                     val vm: OnboardingViewModel = viewModel()
@@ -168,24 +198,31 @@ fun SnikketNavApp(
                         viewModel = vm,
                         onScanQrCode = onScanQrCode,
                         onRestoreBackup = onRestoreBackup,
-                        onOnboardingComplete = { resetTo(SnikketRoute.Chats) },
+                        onOnboardingComplete = {
+                            selectedTab = MainTab.CHATS
+                            resetTo(SnikketRoute.Chats)
+                        },
                     )
                 }
 
                 entry<SnikketRoute.Chats> {
                     val vm: ChatsViewModel = viewModel()
-                    ChatsScreen(
-                        viewModel = vm,
-                        isDarkTheme = isDarkTheme,
-                        onToggleTheme = {
-                            val next = if (isDarkTheme) ThemeMode.LIGHT else ThemeMode.DARK
-                            AppPreferencesStore.setThemeMode(context, next)
-                        },
+                    SnikketMainWorkspace(
+                        selectedTab = selectedTab,
+                        onSelectTab = { selectedTab = it },
+                        chatsViewModel = vm,
                         onChatClick = { uuid -> push(SnikketRoute.Chat(uuid)) },
                         onNewChatClick = { push(SnikketRoute.StartChat) },
                         onGlobalSearchClick = { push(SnikketRoute.GlobalSearch(null)) },
-                        onSettingsClick = { push(SnikketRoute.Settings) },
                         onInviteFriendClick = onInviteFriend,
+                        onScanQrCode = onScanQrCode,
+                        onOpenLegacyAdvancedSettings = onOpenLegacyAdvancedSettings,
+                        onOpenManageAccounts = onOpenManageAccounts,
+                        onRestoreBackup = onRestoreBackup,
+                        onSignedOut = {
+                            selectedTab = MainTab.CHATS
+                            resetTo(SnikketRoute.Onboarding)
+                        },
                     )
                 }
 
@@ -260,7 +297,10 @@ fun SnikketNavApp(
                         onOpenLegacyAdvancedSettings = onOpenLegacyAdvancedSettings,
                         onOpenManageAccounts = onOpenManageAccounts,
                         onOpenBackupImport = onRestoreBackup,
-                        onSignedOut = { resetTo(SnikketRoute.Onboarding) },
+                        onSignedOut = {
+                            selectedTab = MainTab.CHATS
+                            resetTo(SnikketRoute.Onboarding)
+                        },
                     )
                 }
             },

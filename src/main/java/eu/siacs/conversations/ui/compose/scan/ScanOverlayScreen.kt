@@ -1,23 +1,25 @@
 package eu.siacs.conversations.ui.compose.scan
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,7 +33,12 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import eu.siacs.conversations.ui.compose.theme.AwayAmber
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassIconButton
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassPill
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
+import eu.siacs.conversations.ui.compose.theme.SystemBarsAppearanceEffect
+import eu.siacs.conversations.ui.compose.theme.snikketGlassSurface
 
 interface ScanOverlayActions {
     fun onClose()
@@ -60,8 +67,13 @@ fun ScanOverlayChrome(
 ) {
     var torchOn by remember { mutableStateOf(false) }
 
+    SystemBarsAppearanceEffect(
+        lightStatusBars = false,
+        lightNavigationBars = false,
+    )
+
     Box(modifier = modifier.fillMaxSize()) {
-        // Top bar with Close, Title pill, and Flash toggle
+        // Top bar with Close glass circle and Title glass pill
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -71,66 +83,82 @@ fun ScanOverlayChrome(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Surface(
-                shape = CircleShape,
-                color = Color(0x66000000),
+            SnikketGlassIconButton(
+                onClick = actions::onClose,
+                forceDark = true,
+                size = 44.dp,
             ) {
-                IconButton(onClick = actions::onClose) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close scanner",
-                        tint = Color.White,
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close scanner",
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp),
+                )
             }
 
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color(0x66000000),
+            SnikketGlassPill(
+                forceDark = true,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
             ) {
                 Text(
                     text = "Scan QR Code",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = Color.White,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
 
-            Surface(
-                shape = CircleShape,
-                color = if (torchOn) Color(0xE6FFFFFF) else Color(0x66000000),
-            ) {
-                IconButton(
-                    onClick = {
-                        torchOn = !torchOn
-                        actions.onToggleTorch(torchOn)
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (torchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                        contentDescription = if (torchOn) "Turn off flashlight" else "Turn on flashlight",
-                        tint = if (torchOn) Color(0xFF0E1621) else Color.White,
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.size(44.dp))
         }
 
-        // Bottom hint pill
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = Color(0x7A000000),
+        // Bottom Liquid Glass hint + Flash toggle capsule (mirrors iOS QRScannerSheetView)
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 36.dp),
+                .padding(horizontal = 20.dp, vertical = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Point at an invite or contact QR code",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.94f),
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-            )
+            SnikketGlassPill(
+                forceDark = true,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = "Point at an invite or contact QR",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.92f),
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .snikketGlassSurface(
+                        shape = CircleShape,
+                        tint = if (torchOn) AwayAmber else null,
+                        forceDark = true,
+                    )
+                    .clickable {
+                        torchOn = !torchOn
+                        actions.onToggleTorch(torchOn)
+                    }
+                    .padding(horizontal = 16.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (torchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                    contentDescription = if (torchOn) "Turn off flashlight" else "Turn on flashlight",
+                    tint = if (torchOn) AwayAmber else Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (torchOn) "Flash On" else "Flash",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                )
+            }
         }
     }
 }

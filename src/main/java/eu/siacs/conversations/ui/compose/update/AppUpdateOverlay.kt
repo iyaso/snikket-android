@@ -33,6 +33,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.siacs.conversations.BuildConfig
+import eu.siacs.conversations.ui.compose.theme.SnikketGroupedCard
+import eu.siacs.conversations.ui.compose.theme.SnikketPrimaryGlassButton
 import eu.siacs.conversations.update.AppUpdateController
 import eu.siacs.conversations.update.AppUpdateState
 import eu.siacs.conversations.update.FlavorUpdateInstaller
@@ -308,9 +310,8 @@ private fun ForcedUpdateScreen(
 
                 if (manifest.releaseNotes.isNotBlank()) {
                     Spacer(modifier = Modifier.height(16.dp))
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    SnikketGroupedCard(
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -353,13 +354,10 @@ private fun ForcedUpdateScreen(
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
-                Button(
+                SnikketPrimaryGlassButton(
                     onClick = onPrimaryAction,
                     enabled = !isDownloading,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     val label = when {
                         isDownloading -> "Downloading..."
@@ -368,7 +366,7 @@ private fun ForcedUpdateScreen(
                         supportsInAppDownload -> "Download & install"
                         else -> "Update on Google Play"
                     }
-                    Text(label)
+                    Text(label, style = MaterialTheme.typography.titleSmall)
                 }
             }
         }

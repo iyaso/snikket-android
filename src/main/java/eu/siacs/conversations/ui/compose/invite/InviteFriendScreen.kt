@@ -4,20 +4,27 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,18 +34,11 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,7 +64,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.siacs.conversations.data.AppPreferencesStore
 import eu.siacs.conversations.data.ThemeMode
 import eu.siacs.conversations.services.BarcodeProvider
+import eu.siacs.conversations.ui.compose.theme.SnikketBlue
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassIconButton
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassTopBar
+import eu.siacs.conversations.ui.compose.theme.SnikketGroupedCard
+import eu.siacs.conversations.ui.compose.theme.SnikketPrimaryGlassButton
+import eu.siacs.conversations.ui.compose.theme.SnikketSecondaryGlassButton
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
+import eu.siacs.conversations.ui.compose.theme.rememberSnikketGlassBackdropState
+import eu.siacs.conversations.ui.compose.theme.snikketGlassBackdropSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
@@ -93,6 +101,7 @@ object InviteFriendHost {
         stateFlow: StateFlow<InviteFriendUiState>,
         actions: InviteFriendActions,
     ) {
+        AppPreferencesStore.init(composeView.context)
         composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         composeView.setContent {
             val prefs by AppPreferencesStore.state.collectAsStateWithLifecycle()
@@ -102,7 +111,7 @@ object InviteFriendHost {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            SnikketTheme(darkTheme = isDark, dynamicColor = prefs.dynamicColors) {
+            SnikketTheme(darkTheme = isDark) {
                 val state by stateFlow.collectAsStateWithLifecycle()
                 InviteFriendScreen(state = state, actions = actions)
             }
@@ -110,7 +119,6 @@ object InviteFriendHost {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InviteFriendScreen(
     state: InviteFriendUiState,
@@ -122,7 +130,7 @@ fun InviteFriendScreen(
 
     LaunchedEffect(copied) {
         if (copied) {
-            delay(2000)
+            delay(1800)
             copied = false
         }
     }
@@ -143,37 +151,20 @@ fun InviteFriendScreen(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = actions::onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
-        },
-    ) { innerPadding ->
+    val backdrop = rememberSnikketGlassBackdropState()
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp),
+                .snikketGlassBackdropSource(backdrop)
+                .padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
             when {
@@ -214,6 +205,7 @@ fun InviteFriendScreen(
                             text = "Couldn't create invite",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
                             text = state.errorMessage,
@@ -222,13 +214,10 @@ fun InviteFriendScreen(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(4.dp))
-                        FilledTonalButton(
-                            onClick = actions::onRetry,
-                            shape = RoundedCornerShape(50),
-                        ) {
+                        SnikketSecondaryGlassButton(onClick = actions::onRetry) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Try Again")
+                            Text("Try Again", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -238,138 +227,131 @@ fun InviteFriendScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 12.dp),
+                            .padding(top = statusTop + 76.dp, bottom = navBottom + 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Spacer(Modifier.height(8.dp))
-
-                        // High-contrast QR Code Card
-                        Surface(
-                            shape = RoundedCornerShape(28.dp),
-                            color = Color.White,
-                            tonalElevation = 2.dp,
-                            shadowElevation = 4.dp,
-                            modifier = Modifier.padding(4.dp),
+                        // Clean flat grouped QR card (mirrors iOS InviteFriendSheetView)
+                        SnikketGroupedCard(
+                            shape = RoundedCornerShape(26.dp),
+                            contentPadding = PaddingValues(22.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 380.dp),
                         ) {
                             Column(
-                                modifier = Modifier.padding(22.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
-                                if (qrBitmap != null) {
-                                    Image(
-                                        bitmap = qrBitmap.asImageBitmap(),
-                                        contentDescription = "Invite QR Code",
-                                        modifier = Modifier
-                                            .size(240.dp)
-                                            .clip(RoundedCornerShape(12.dp)),
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(240.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(Color(0xFFF1F5F9)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PersonAdd,
-                                            contentDescription = null,
-                                            tint = Color(0xFF1967D2),
-                                            modifier = Modifier.size(56.dp),
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(22.dp))
+                                        .background(Color.White)
+                                        .border(
+                                            width = 0.5.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                            shape = RoundedCornerShape(22.dp),
                                         )
+                                        .padding(18.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (qrBitmap != null) {
+                                        Image(
+                                            bitmap = qrBitmap.asImageBitmap(),
+                                            contentDescription = "Invite QR Code",
+                                            modifier = Modifier
+                                                .size(224.dp)
+                                                .clip(RoundedCornerShape(10.dp)),
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(224.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(Color(0xFFF2F2F7)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PersonAdd,
+                                                contentDescription = null,
+                                                tint = SnikketBlue,
+                                                modifier = Modifier.size(56.dp),
+                                            )
+                                        }
                                     }
                                 }
+
                                 if (state.domain.isNotBlank()) {
                                     Spacer(Modifier.height(14.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = Color(0xFFE8F1FC),
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                            .padding(horizontal = 14.dp, vertical = 6.dp),
                                     ) {
                                         Text(
                                             text = state.domain,
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF1967D2),
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                                            color = MaterialTheme.colorScheme.primary,
                                         )
                                     }
                                 }
+
+                                Spacer(Modifier.height(14.dp))
+
+                                Text(
+                                    text = if (state.isFallbackContactQr) {
+                                        "Scan to chat with you"
+                                    } else {
+                                        "Invite friends to join you"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                )
+
+                                Spacer(Modifier.height(6.dp))
+
+                                Text(
+                                    text = state.subtitle.ifBlank {
+                                        "Friends can scan this QR code or tap your link to create an account and connect with you."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
 
-                        Spacer(Modifier.height(24.dp))
+                        Spacer(Modifier.height(16.dp))
 
-                        Text(
-                            text = if (state.isFallbackContactQr) {
-                                "Scan to chat with you"
-                            } else {
-                                "Invite friends to join you"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center,
-                        )
-
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            text = state.subtitle.ifBlank {
-                                "Your friend can scan this code or tap your link to create an account and start messaging right away."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.widthIn(max = 320.dp),
-                        )
-
-                        Spacer(Modifier.height(24.dp))
-
-                        // Copyable Link Card
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 380.dp),
-                        ) {
-                            Row(
+                        // Link preview card
+                        if (state.shareableLink.isNotBlank()) {
+                            SnikketGroupedCard(
+                                shape = RoundedCornerShape(16.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .widthIn(max = 380.dp),
                             ) {
                                 Text(
                                     text = state.shareableLink,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
                                 )
-                                IconButton(
-                                    onClick = {
-                                        clipboard.setText(AnnotatedString(state.shareableLink))
-                                        copied = true
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                                        contentDescription = if (copied) "Copied" else "Copy link",
-                                        tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                             }
+                            Spacer(Modifier.height(16.dp))
                         }
 
-                        Spacer(Modifier.height(20.dp))
-
-                        Button(
+                        // Primary + Secondary Liquid Glass Action Buttons (matches iOS)
+                        SnikketPrimaryGlassButton(
                             onClick = actions::onShare,
-                            shape = RoundedCornerShape(50),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .widthIn(max = 380.dp)
-                                .height(54.dp),
+                                .widthIn(max = 380.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Share,
@@ -378,17 +360,70 @@ fun InviteFriendScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = if (copied) "Link Copied — Share Invite" else "Share Invite Link",
+                                text = "Share Invite",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(10.dp))
+
+                        SnikketSecondaryGlassButton(
+                            onClick = {
+                                if (state.shareableLink.isNotBlank()) {
+                                    clipboard.setText(AnnotatedString(state.shareableLink))
+                                    copied = true
+                                }
+                            },
+                            enabled = state.shareableLink.isNotBlank(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 380.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = if (copied) "Copied!" else "Copy Invite Link",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
         }
+
+        SnikketGlassTopBar(
+            backdropState = backdrop,
+            fadeColor = MaterialTheme.colorScheme.background,
+            navigationIcon = {
+                SnikketGlassIconButton(
+                    onClick = actions::onBack,
+                    backdropState = backdrop,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = state.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            },
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
     }
 }
 

@@ -3,6 +3,9 @@ package eu.siacs.conversations.ui.compose.onboarding
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -10,17 +13,23 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -41,25 +50,20 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.ConfirmationNumber
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -71,8 +75,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -83,7 +88,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import eu.siacs.conversations.ui.compose.theme.DarkSurfaceContainerHigh
+import eu.siacs.conversations.ui.compose.theme.LocalGlassBackdropState
+import eu.siacs.conversations.ui.compose.theme.OnlineGreen
+import eu.siacs.conversations.ui.compose.theme.SnikketAnimatedAuroraBackdrop
+import eu.siacs.conversations.ui.compose.theme.SnikketBlue
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassCard
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassIconButton
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassPill
+import eu.siacs.conversations.ui.compose.theme.SnikketPrimaryGlassButton
+import eu.siacs.conversations.ui.compose.theme.SnikketSecondaryGlassButton
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
+import eu.siacs.conversations.ui.compose.theme.SnikketThemeDefaults
+import eu.siacs.conversations.ui.compose.theme.rememberSnikketGlassBackdropState
+import eu.siacs.conversations.ui.compose.theme.snikketGlassBackdropSource
+import eu.siacs.conversations.ui.compose.theme.snikketGlassSurface
 
 @Composable
 fun OnboardingScreen(
@@ -156,10 +175,14 @@ fun OnboardingContent(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-    ) { innerPadding ->
+    val auroraBackdrop = rememberSnikketGlassBackdropState()
+    Box(modifier = modifier.fillMaxSize()) {
+        // Living animated aurora captured as live AGSL refraction/blur source for glass cards!
+        SnikketAnimatedAuroraBackdrop(
+            modifier = Modifier.snikketGlassBackdropSource(auroraBackdrop),
+        )
+
+        androidx.compose.runtime.CompositionLocalProvider(LocalGlassBackdropState provides auroraBackdrop) {
         AnimatedContent(
             targetState = state.step,
             transitionSpec = {
@@ -167,9 +190,7 @@ fun OnboardingContent(
                     (fadeOut() + slideOutHorizontally { -it / 6 })
             },
             label = "onboarding_step",
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
         ) { step ->
             when (step) {
                 OnboardingStep.WELCOME -> WelcomeStep(
@@ -204,12 +225,14 @@ fun OnboardingContent(
                 )
             }
         }
+        }
     }
 
     if (state.captcha != null) {
         AlertDialog(
             onDismissRequest = onDismissCaptcha,
-            title = { Text("Quick verification") },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Quick verification", fontWeight = FontWeight.SemiBold) },
             text = {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -239,8 +262,11 @@ fun OnboardingContent(
                 }
             },
             confirmButton = {
-                Button(onClick = onSubmitCaptcha) {
-                    Text("Verify")
+                SnikketPrimaryGlassButton(
+                    onClick = onSubmitCaptcha,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                ) {
+                    Text("Verify", style = MaterialTheme.typography.labelLarge)
                 }
             },
             dismissButton = {
@@ -266,144 +292,207 @@ private fun WelcomeStep(
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 22.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
+        // Flat modern app icon badge (matches iOS WelcomeStepView)
         Box(
             modifier = Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                        ),
-                    ),
-                ),
+                .size(88.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(SnikketBlue),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.ChatBubble,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(46.dp),
+                tint = Color.White,
+                modifier = Modifier.size(44.dp),
             )
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         Text(
-            text = "Snikket",
+            text = "Welcome to Snikket",
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center,
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Fast, simple, private messaging.\nEnd-to-end encrypted automatically.",
-            style = MaterialTheme.typography.bodyLarge,
+            text = "Private messaging, voice, and video calls on your own server.",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 12.dp),
         )
 
         if (isResolvingInvite) {
-            Spacer(modifier = Modifier.height(20.dp))
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.primaryContainer,
+            Spacer(modifier = Modifier.height(18.dp))
+            SnikketGlassPill(
+                tint = MaterialTheme.colorScheme.primary,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Text(
-                        text = "Reading invite link…",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = "Reading invite link…",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(56.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
-        Button(
+        // Flat Frosted Glass Feature Card floating over aurora backdrop
+        SnikketGlassCard(
+            shape = RoundedCornerShape(22.dp),
+            shadowElevation = 2.dp,
+            contentPadding = PaddingValues(18.dp),
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                WelcomeFeatureRow(
+                    icon = Icons.Rounded.Shield,
+                    tint = SnikketBlue,
+                    title = "Private by Default",
+                    subtitle = "End-to-end encryption works automatically behind the scenes.",
+                )
+                WelcomeFeatureRow(
+                    icon = Icons.Rounded.Videocam,
+                    tint = OnlineGreen,
+                    title = "Crisp Calls & Media",
+                    subtitle = "Share photos, voice notes, files, and HD voice or video calls.",
+                )
+                WelcomeFeatureRow(
+                    icon = Icons.Rounded.QrCode2,
+                    tint = Color(0xFF8B5CF6),
+                    title = "Join with an Invite or Server",
+                    subtitle = "Scan a QR code, paste an invite link, or enter your community server.",
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(26.dp))
+
+        SnikketPrimaryGlassButton(
             onClick = onGetStarted,
             enabled = !isResolvingInvite,
             modifier = Modifier
-                .widthIn(max = 320.dp)
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(),
         ) {
             Text(
                 text = "Get Started",
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
             )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        FilledTonalButton(
-            onClick = onSignIn,
-            enabled = !isResolvingInvite,
-            modifier = Modifier
-                .widthIn(max = 320.dp)
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Text(
-                text = "Sign In",
-                style = MaterialTheme.typography.titleSmall,
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            TextButton(onClick = onScanQrCode, enabled = !isResolvingInvite) {
+            SnikketSecondaryGlassButton(
+                onClick = onScanQrCode,
+                enabled = !isResolvingInvite,
+                modifier = Modifier.weight(1f),
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.QrCodeScanner,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Scan Invite QR")
+                Text("Scan QR", style = MaterialTheme.typography.labelLarge)
             }
-            Text(
-                text = "·",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-            TextButton(onClick = onRestoreBackup, enabled = !isResolvingInvite) {
+
+            SnikketSecondaryGlassButton(
+                onClick = onSignIn,
+                enabled = !isResolvingInvite,
+                modifier = Modifier.weight(1f),
+            ) {
                 Icon(
-                    imageVector = Icons.Rounded.Restore,
+                    imageVector = Icons.Rounded.Person,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Restore Backup",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("Sign In", style = MaterialTheme.typography.labelLarge)
             }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        TextButton(onClick = onRestoreBackup, enabled = !isResolvingInvite) {
+            Icon(
+                imageVector = Icons.Rounded.Restore,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Restore Backup",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WelcomeFeatureRow(
+    icon: ImageVector,
+    tint: Color,
+    title: String,
+    subtitle: String,
+) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(tint.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -428,16 +517,21 @@ private fun ServerPickerStep(
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 22.dp, vertical = 14.dp),
     ) {
-        IconButton(onClick = onBack, enabled = !isResolvingInvite) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+        SnikketGlassIconButton(onClick = onBack, enabled = !isResolvingInvite) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = "Back",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp),
+            )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Text(
-            text = if (isSignIn) "Sign in to your server" else "Connect to your server",
+            text = if (isSignIn) "Sign in to your server" else "Choose Your Server",
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -454,52 +548,55 @@ private fun ServerPickerStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        OutlinedTextField(
-            value = input,
-            onValueChange = onInputChange,
-            enabled = !isResolvingInvite,
-            label = {
-                Text(
-                    if (isSignIn) "Server address or account" else "Server address or invite link",
-                )
-            },
-            placeholder = { Text("chat.example.org") },
-            leadingIcon = { Icon(Icons.Rounded.Cloud, contentDescription = null) },
-            singleLine = true,
-            isError = errorMessage != null,
-            supportingText = {
-                if (errorMessage != null) {
-                    Text(errorMessage)
-                } else {
-                    Text("You can enter a domain, handle, or paste a full invite link")
-                }
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { onContinue() }),
-            shape = RoundedCornerShape(16.dp),
+        SnikketGlassCard(
+            shape = RoundedCornerShape(20.dp),
+            contentPadding = PaddingValues(16.dp),
             modifier = Modifier.fillMaxWidth(),
-        )
+        ) {
+            OutlinedTextField(
+                value = input,
+                onValueChange = onInputChange,
+                enabled = !isResolvingInvite,
+                label = {
+                    Text(
+                        if (isSignIn) "Server address or account" else "Server address or invite link",
+                    )
+                },
+                placeholder = { Text("chat.example.org") },
+                leadingIcon = { Icon(Icons.Rounded.Cloud, contentDescription = null) },
+                singleLine = true,
+                isError = errorMessage != null,
+                supportingText = {
+                    if (errorMessage != null) {
+                        Text(errorMessage)
+                    } else {
+                        Text("You can enter a domain, handle, or paste a full invite link")
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { onContinue() }),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        Button(
+        SnikketPrimaryGlassButton(
             onClick = onContinue,
             enabled = !isResolvingInvite,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             if (isResolvingInvite) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                     strokeWidth = 2.2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = Color.White,
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text("Reading invite link…", style = MaterialTheme.typography.titleSmall)
@@ -510,15 +607,12 @@ private fun ServerPickerStep(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        FilledTonalButton(
+        SnikketSecondaryGlassButton(
             onClick = onScanQrCode,
             enabled = !isResolvingInvite,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Icon(Icons.Rounded.QrCodeScanner, contentDescription = null)
+            Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Scan Invite QR Code", style = MaterialTheme.typography.titleSmall)
         }
@@ -551,64 +645,68 @@ private fun AuthStep(
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(horizontal = 22.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = onBack, enabled = !state.isConnecting) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            SnikketGlassIconButton(onClick = onBack, enabled = !state.isConnecting) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
             }
 
-            // Clean server chip — tappable to switch without technical jargon
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+            Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .clickable(enabled = !state.isConnecting, onClick = onChangeServer),
+                    .snikketGlassSurface(shape = CircleShape)
+                    .clickable(enabled = !state.isConnecting, onClick = onChangeServer)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Cloud,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = state.serverDomain,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "Change",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Cloud,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = state.serverDomain,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Change",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
 
-            IconButton(onClick = onScanQrCode, enabled = !state.isConnecting) {
-                Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan invite QR")
+            SnikketGlassIconButton(onClick = onScanQrCode, enabled = !state.isConnecting) {
+                Icon(
+                    imageVector = Icons.Rounded.QrCodeScanner,
+                    contentDescription = "Scan invite QR",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
             }
         }
 
         if (hasInvite) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             val inviterName = state.inviteContactJid?.substringBefore("@")
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            SnikketGlassCard(
+                shape = RoundedCornerShape(16.dp),
+                tint = MaterialTheme.colorScheme.primary,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -626,13 +724,13 @@ private fun AuthStep(
                         },
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Text(
             text = if (isSignUp) "Create your account" else "Welcome back",
@@ -650,119 +748,115 @@ private fun AuthStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SegmentedButton(
-                selected = isSignUp,
-                onClick = { onAuthModeChanged(AuthMode.SIGN_UP) },
-                enabled = !state.isConnecting,
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                label = { Text("Create Account") },
-            )
-            SegmentedButton(
-                selected = !isSignUp,
-                onClick = { onAuthModeChanged(AuthMode.SIGN_IN) },
-                enabled = !state.isConnecting,
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                label = { Text("Sign In") },
-            )
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        OutlinedTextField(
-            value = state.username,
-            onValueChange = onUsernameChanged,
-            enabled = !state.isConnecting && !state.fixedUsername,
-            label = { Text("Username") },
-            placeholder = { Text("alex") },
-            leadingIcon = { Icon(Icons.Rounded.AlternateEmail, contentDescription = null) },
-            singleLine = true,
-            supportingText = {
-                if (state.username.isNotBlank()) {
-                    Text("Your address: ${state.username.trim().lowercase()}@${state.serverDomain}")
-                }
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Email,
-                imeAction = ImeAction.Next,
-            ),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        AnimatedVisibility(visible = isSignUp) {
-            Column {
-                Spacer(modifier = Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = state.displayName,
-                    onValueChange = onDisplayNameChanged,
-                    enabled = !state.isConnecting,
-                    label = { Text("Your name (optional)") },
-                    placeholder = { Text("Alex Rivera") },
-                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        OutlinedTextField(
-            value = state.password,
-            onValueChange = onPasswordChanged,
+        AuthModeSegmentedControl(
+            isSignUp = isSignUp,
             enabled = !state.isConnecting,
-            label = { Text("Password") },
-            leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
-            trailingIcon = {
-                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                    Icon(
-                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = if (passwordVisible) "Hide password" else "Show password",
-                    )
-                }
-            },
-            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth(),
+            onAuthModeChanged = onAuthModeChanged,
         )
 
-        if (isSignUp) {
-            Spacer(modifier = Modifier.height(8.dp))
-            if (!showInviteField) {
-                TextButton(
-                    onClick = { showInviteField = true },
-                    enabled = !state.isConnecting,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ConfirmationNumber,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+        Spacer(modifier = Modifier.height(18.dp))
+
+        SnikketGlassCard(
+            shape = RoundedCornerShape(20.dp),
+            contentPadding = PaddingValues(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedTextField(
+                value = state.username,
+                onValueChange = onUsernameChanged,
+                enabled = !state.isConnecting && !state.fixedUsername,
+                label = { Text("Username") },
+                placeholder = { Text("alex") },
+                leadingIcon = { Icon(Icons.Rounded.AlternateEmail, contentDescription = null) },
+                singleLine = true,
+                supportingText = {
+                    if (state.username.isNotBlank()) {
+                        Text("Your address: ${state.username.trim().lowercase()}@${state.serverDomain}")
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next,
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            AnimatedVisibility(visible = isSignUp) {
+                Column {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = state.displayName,
+                        onValueChange = onDisplayNameChanged,
+                        enabled = !state.isConnecting,
+                        label = { Text("Your name (optional)") },
+                        placeholder = { Text("Alex Rivera") },
+                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Have an invite code?")
                 }
-            } else {
-                OutlinedTextField(
-                    value = state.inviteCode,
-                    onValueChange = onInviteCodeChanged,
-                    enabled = !state.isConnecting,
-                    label = { Text("Invite code or link (optional)") },
-                    leadingIcon = { Icon(Icons.Rounded.ConfirmationNumber, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = state.password,
+                onValueChange = onPasswordChanged,
+                enabled = !state.isConnecting,
+                label = { Text("Password") },
+                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                        Icon(
+                            imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (passwordVisible) "Hide password" else "Show password",
+                        )
+                    }
+                },
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (isSignUp) {
+                Spacer(modifier = Modifier.height(6.dp))
+                if (!showInviteField) {
+                    TextButton(
+                        onClick = { showInviteField = true },
+                        enabled = !state.isConnecting,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ConfirmationNumber,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Have an invite code?")
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = state.inviteCode,
+                        onValueChange = onInviteCodeChanged,
+                        enabled = !state.isConnecting,
+                        label = { Text("Invite code or link (optional)") },
+                        leadingIcon = { Icon(Icons.Rounded.ConfirmationNumber, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 
@@ -785,20 +879,16 @@ private fun AuthStep(
 
         Spacer(modifier = Modifier.height(22.dp))
 
-        Button(
+        SnikketPrimaryGlassButton(
             onClick = onSubmit,
             enabled = !state.isConnecting,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(16.dp),
-            contentPadding = ButtonDefaults.ContentPadding,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             if (state.isConnecting) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                     strokeWidth = 2.2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = Color.White,
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
@@ -822,6 +912,78 @@ private fun AuthStep(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+    }
+}
+
+@Composable
+private fun AuthModeSegmentedControl(
+    isSignUp: Boolean,
+    enabled: Boolean,
+    onAuthModeChanged: (AuthMode) -> Unit,
+) {
+    val isDark = SnikketThemeDefaults.isDarkTheme
+    val selectedIndex = if (isSignUp) 0 else 1
+    val indicatorColor = if (isDark) DarkSurfaceContainerHigh else MaterialTheme.colorScheme.surface
+    val indicatorBorder = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(3.dp),
+    ) {
+        val segmentWidth = maxWidth / 2
+        val indicatorOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+            label = "auth_mode_offset",
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(indicatorColor)
+                .border(0.5.dp, indicatorBorder, CircleShape),
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            listOf(
+                AuthMode.SIGN_UP to "Create Account",
+                AuthMode.SIGN_IN to "Sign In",
+            ).forEach { (mode, label) ->
+                val selected = (mode == AuthMode.SIGN_UP) == isSignUp
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    label = "auth_mode_text",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            enabled = enabled,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onAuthModeChanged(mode) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = textColor,
+                    )
+                }
+            }
+        }
     }
 }
 

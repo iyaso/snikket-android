@@ -732,6 +732,7 @@ object SnikketRepository {
             }
 
             val rawBody = msg.body.orEmpty()
+            val isMediaOrFile = isImage || isVideo || isAudio || isFile
             val (callSuccessful, callDurationMs, quotedBody, cleanBody) = if (isCallEvent) {
                 val rtp = RtpSessionStatus.of(rawBody)
                 val label = formatCallEventLabel(
@@ -740,6 +741,10 @@ object SnikketRepository {
                     durationMs = rtp.duration,
                 )
                 CallEventFields(rtp.successful, rtp.duration, null, label)
+            } else if (msg.isFileOrImage || (isMediaOrFile && isSerializedMediaMetadata(rawBody))) {
+                // Conversations stores serialized FileParams (aesgcm://...#key|size|w|h or https://...)
+                // in Message.body for media/file messages — never render that metadata as a user caption.
+                CallEventFields(false, 0L, null, "")
             } else {
                 val (q, c) = extractQuote(rawBody)
                 CallEventFields(false, 0L, q, c)
@@ -801,6 +806,28 @@ object SnikketRepository {
         val quotedBody: String?,
         val cleanBody: String,
     )
+
+    internal fun isSerializedMediaMetadata(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return true
+        val lower = trimmed.lowercase(Locale.ROOT)
+        val hasWhitespace = trimmed.any { it.isWhitespace() }
+        if (!hasWhitespace && (
+                lower.startsWith("http://") ||
+                    lower.startsWith("https://") ||
+                    lower.startsWith("aesgcm://") ||
+                    lower.startsWith("content://") ||
+                    lower.startsWith("file://")
+                )
+        ) {
+            return true
+        }
+        // Serialized local FileParams like "29085", "|29085|960|1280", or "29085|960|1280"
+        if (!hasWhitespace && trimmed.all { it.isDigit() || it == '|' } && trimmed.any { it.isDigit() }) {
+            return true
+        }
+        return false
+    }
 
     private fun probeAudioDurationMs(file: File): Long {
         val key = "${file.absolutePath}:${file.lastModified()}:${file.length()}"

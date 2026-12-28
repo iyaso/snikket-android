@@ -11,11 +11,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +48,6 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.VideocamOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -77,7 +78,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.siacs.conversations.services.CallIntegration
 import eu.siacs.conversations.ui.compose.components.SnikketAvatar
+import eu.siacs.conversations.ui.compose.theme.BusyRed
+import eu.siacs.conversations.ui.compose.theme.OnlineGreen
+import eu.siacs.conversations.ui.compose.theme.SnikketBlue
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassCard
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassIconButton
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassPill
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
+import eu.siacs.conversations.ui.compose.theme.SystemBarsAppearanceEffect
+import eu.siacs.conversations.ui.compose.theme.rememberSnikketGlassBackdropState
+import eu.siacs.conversations.ui.compose.theme.snikketGlassBackdropSource
+import eu.siacs.conversations.ui.compose.theme.snikketGlassSurface
 import kotlinx.coroutines.flow.StateFlow
 
 @Immutable
@@ -142,10 +153,8 @@ object CallOverlayHost {
     }
 }
 
-private val CallRed = Color(0xFFE53935)
-private val CallGreen = Color(0xFF22C55E)
-private val FrostedSurface = Color(0x38FFFFFF)
-private val FrostedSurfaceActive = Color(0xE6FFFFFF)
+private val FrostedActiveWhite = Color(0xF0FFFFFF)
+private val FrostedInactiveGlass = Color(0x2BFFFFFF)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -155,12 +164,11 @@ fun CallOverlayScreen(
     modifier: Modifier = Modifier,
 ) {
     if (state.isPictureInPicture) {
-        // Minimal clean PiP overlay
         if (!state.isRemoteVideoShowing) {
             Box(
                 modifier = modifier
                     .fillMaxSize()
-                    .background(Color(0xFF0B1622)),
+                    .background(Color(0xFF080D1A)),
                 contentAlignment = Alignment.Center,
             ) {
                 SnikketAvatar(
@@ -174,32 +182,94 @@ fun CallOverlayScreen(
     }
 
     var showDialpad by remember { mutableStateOf(false) }
+    val callBackdrop = rememberSnikketGlassBackdropState()
 
-    val bgModifier = if (state.isRemoteVideoShowing) {
-        Modifier
-    } else {
-        Modifier.background(
-            Brush.verticalGradient(
-                listOf(
-                    Color(0xFF0D1D30),
-                    Color(0xFF132942),
-                    Color(0xFF0A1420),
-                )
-            )
-        )
-    }
+    SystemBarsAppearanceEffect(
+        lightStatusBars = false,
+        lightNavigationBars = false,
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(bgModifier)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = actions::onTapSurface,
             ),
     ) {
-        // Subtle scrims when remote video is visible so controls remain legible
+        // Backdrop layer matching iOS CallOverlayView atmospheric gradient
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .snikketGlassBackdropSource(callBackdrop),
+        ) {
+            if (!state.isRemoteVideoShowing) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFF0D1729), // iOS (0.05, 0.09, 0.16)
+                                    Color(0xFF080D1A), // iOS (0.03, 0.05, 0.10)
+                                    Color.Black,
+                                ),
+                            ),
+                        ),
+                )
+            }
+
+            // Center Hero sits inside backdrop source so floating dock/pills blur softly if overlapping
+            if (!state.isRemoteVideoShowing) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 32.dp)
+                        .padding(bottom = 84.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    PulsingAvatarHero(
+                        name = state.contactName.ifBlank { state.contactHandle.ifBlank { "Snikket" } },
+                        seed = state.avatarSeed.ifBlank { state.contactHandle },
+                        isPulsing = state.isPulsing,
+                    )
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Text(
+                        text = state.contactName.ifBlank { state.contactHandle },
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    if (!state.durationText.isNullOrBlank()) {
+                        Text(
+                            text = state.durationText,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = Color.White.copy(alpha = 0.78f),
+                        )
+                    } else {
+                        Text(
+                            text = state.statusText,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White.copy(alpha = 0.74f),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Subtle scrims when remote video is visible so glass controls remain crisp
         if (state.isRemoteVideoShowing && state.controlsVisible) {
             Box(
                 modifier = Modifier
@@ -207,9 +277,7 @@ fun CallOverlayScreen(
                     .height(140.dp)
                     .align(Alignment.TopCenter)
                     .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xAA000000), Color.Transparent)
-                        )
+                        Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)),
                     ),
             )
             Box(
@@ -218,14 +286,12 @@ fun CallOverlayScreen(
                     .height(210.dp)
                     .align(Alignment.BottomCenter)
                     .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color(0xCC000000))
-                        )
+                        Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8000000))),
                     ),
             )
         }
 
-        // Top Bar
+        // Liquid Glass Top Bar (mirrors iOS CallOverlayView topBar)
         AnimatedVisibility(
             visible = !state.isRemoteVideoShowing || state.controlsVisible,
             enter = fadeIn(),
@@ -234,64 +300,58 @@ fun CallOverlayScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Encryption pill
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color(0x28FFFFFF),
+                SnikketGlassPill(
+                    backdropState = callBackdrop,
+                    forceDark = true,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = Color(0xFF4ADE80),
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = "End-to-end encrypted",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.92f),
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = OnlineGreen,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = "Encrypted Call",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.85f),
+                    )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (state.canShowDialpad) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0x28FFFFFF),
+                        SnikketGlassIconButton(
+                            onClick = { showDialpad = true },
+                            forceDark = true,
+                            backdropState = callBackdrop,
                         ) {
-                            IconButton(onClick = { showDialpad = true }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Dialpad,
-                                    contentDescription = "Keypad",
-                                    tint = Color.White,
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Dialpad,
+                                contentDescription = "Keypad",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp),
+                            )
                         }
                     }
                     if (state.canSwitchToChat) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0x28FFFFFF),
+                        SnikketGlassIconButton(
+                            onClick = actions::onOpenChat,
+                            forceDark = true,
+                            backdropState = callBackdrop,
                         ) {
-                            IconButton(onClick = actions::onOpenChat) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Chat,
-                                    contentDescription = "Open chat",
-                                    tint = Color.White,
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Chat,
+                                contentDescription = "Open chat",
+                                tint = Color.White,
+                                modifier = Modifier.size(19.dp),
+                            )
                         }
                     }
                 }
@@ -304,7 +364,7 @@ fun CallOverlayScreen(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(top = 64.dp),
+                    .padding(top = 66.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
@@ -325,59 +385,12 @@ fun CallOverlayScreen(
             }
         }
 
-        // Audio / Connecting / Ringing / Ended Center Hero
-        if (!state.isRemoteVideoShowing) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 32.dp)
-                    .padding(bottom = 84.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                PulsingAvatarHero(
-                    name = state.contactName.ifBlank { state.contactHandle.ifBlank { "Snikket" } },
-                    seed = state.avatarSeed.ifBlank { state.contactHandle },
-                    isPulsing = state.isPulsing,
-                )
-
-                Spacer(modifier = Modifier.height(26.dp))
-
-                Text(
-                    text = state.contactName.ifBlank { state.contactHandle },
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                if (!state.durationText.isNullOrBlank()) {
-                    Text(
-                        text = state.durationText,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                        color = Color(0xFF93C5FD),
-                    )
-                } else {
-                    Text(
-                        text = state.statusText,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White.copy(alpha = 0.78f),
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
-        }
-
-        // Incoming Video Upgrade Banner
+        // Incoming Video Upgrade Liquid Glass Card
         if (state.isIncomingVideoUpgrade) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xE618293D),
+            SnikketGlassCard(
+                shape = RoundedCornerShape(22.dp),
+                backdropState = callBackdrop,
+                forceDark = true,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
@@ -385,7 +398,9 @@ fun CallOverlayScreen(
                     .fillMaxWidth(),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -398,21 +413,21 @@ fun CallOverlayScreen(
                         Text(
                             text = "${state.contactName} turned on video",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.75f),
+                            color = Color.White.copy(alpha = 0.78f),
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SmallCircleAction(
                             icon = Icons.Rounded.Close,
                             contentDesc = "Decline video",
-                            bg = CallRed,
+                            bg = BusyRed,
                             tint = Color.White,
                             onClick = actions::onRejectVideoUpgrade,
                         )
                         SmallCircleAction(
                             icon = Icons.Rounded.Videocam,
                             contentDesc = "Accept video",
-                            bg = CallGreen,
+                            bg = OnlineGreen,
                             tint = Color.White,
                             onClick = actions::onAcceptVideoUpgrade,
                         )
@@ -421,7 +436,7 @@ fun CallOverlayScreen(
             }
         }
 
-        // Bottom Controls Dock
+        // Bottom Liquid Glass Control Dock (matches iOS CallOverlayView controlDock)
         AnimatedVisibility(
             visible = !state.isRemoteVideoShowing || state.controlsVisible,
             enter = fadeIn(),
@@ -430,7 +445,7 @@ fun CallOverlayScreen(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = 20.dp, vertical = 28.dp),
         ) {
             when {
                 state.isIncomingCall -> {
@@ -442,17 +457,17 @@ fun CallOverlayScreen(
                         CallActionCircle(
                             icon = Icons.Rounded.CallEnd,
                             label = "Decline",
-                            background = CallRed,
+                            background = BusyRed,
                             iconTint = Color.White,
-                            size = 68.dp,
+                            size = 66.dp,
                             onClick = actions::onRejectCall,
                         )
                         CallActionCircle(
                             icon = if (state.isVideoCall) Icons.Rounded.Videocam else Icons.Rounded.Call,
                             label = "Accept",
-                            background = CallGreen,
+                            background = OnlineGreen,
                             iconTint = Color.White,
-                            size = 68.dp,
+                            size = 66.dp,
                             onClick = actions::onAcceptCall,
                         )
                     }
@@ -460,25 +475,32 @@ fun CallOverlayScreen(
 
                 state.isEndCard -> {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .snikketGlassSurface(
+                                shape = RoundedCornerShape(28.dp),
+                                backdropState = callBackdrop,
+                                forceDark = true,
+                            )
+                            .padding(horizontal = 18.dp, vertical = 16.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         CallActionCircle(
                             icon = Icons.Rounded.Close,
                             label = "Close",
-                            background = FrostedSurface,
+                            background = FrostedInactiveGlass,
                             iconTint = Color.White,
-                            size = 60.dp,
+                            size = 58.dp,
                             onClick = actions::onExit,
                         )
                         if (state.canRetry) {
                             CallActionCircle(
                                 icon = Icons.Rounded.Refresh,
                                 label = "Call Again",
-                                background = CallGreen,
+                                background = OnlineGreen,
                                 iconTint = Color.White,
-                                size = 64.dp,
+                                size = 60.dp,
                                 onClick = actions::onRetryCall,
                             )
                         }
@@ -486,9 +508,9 @@ fun CallOverlayScreen(
                             CallActionCircle(
                                 icon = Icons.AutoMirrored.Rounded.Chat,
                                 label = "Message",
-                                background = MaterialTheme.colorScheme.primary,
+                                background = SnikketBlue,
                                 iconTint = Color.White,
-                                size = 60.dp,
+                                size = 58.dp,
                                 onClick = actions::onOpenChat,
                             )
                         }
@@ -496,106 +518,102 @@ fun CallOverlayScreen(
                 }
 
                 else -> {
-                    // Active / Calling / Ringing frosted Telegram-style dock
-                    Surface(
-                        shape = RoundedCornerShape(32.dp),
-                        color = Color(0x4A0A1420),
-                        modifier = Modifier.fillMaxWidth(),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .snikketGlassSurface(
+                                shape = RoundedCornerShape(28.dp),
+                                backdropState = callBackdrop,
+                                forceDark = true,
+                                blurRadius = 26.dp,
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // Speaker / Audio Route (for audio calls) OR Flip Camera (for video calls)
-                            if (state.isVideoCall) {
-                                val camBg by animateColorAsState(
-                                    if (!state.isVideoEnabled) FrostedSurfaceActive else FrostedSurface,
-                                    label = "cam_bg",
-                                )
+                        if (state.isVideoCall) {
+                            val camBg by animateColorAsState(
+                                if (!state.isVideoEnabled) FrostedActiveWhite else FrostedInactiveGlass,
+                                label = "cam_bg",
+                            )
+                            CallActionCircle(
+                                icon = if (state.isVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
+                                label = if (state.isVideoEnabled) "Camera" else "Cam Off",
+                                background = camBg,
+                                iconTint = if (!state.isVideoEnabled) Color.Black else Color.White,
+                                size = 56.dp,
+                                onClick = actions::onToggleVideo,
+                            )
+                            if (state.isCameraSwitchable) {
                                 CallActionCircle(
-                                    icon = if (state.isVideoEnabled) Icons.Rounded.Videocam else Icons.Rounded.VideocamOff,
-                                    label = if (state.isVideoEnabled) "Camera" else "Cam Off",
-                                    background = camBg,
-                                    iconTint = if (!state.isVideoEnabled) Color(0xFF0E1621) else Color.White,
-                                    size = 54.dp,
-                                    onClick = actions::onToggleVideo,
+                                    icon = Icons.Rounded.FlipCameraAndroid,
+                                    label = "Flip",
+                                    background = FrostedInactiveGlass,
+                                    iconTint = Color.White,
+                                    size = 56.dp,
+                                    onClick = actions::onSwitchCamera,
                                 )
-                                if (state.isCameraSwitchable) {
-                                    CallActionCircle(
-                                        icon = Icons.Rounded.FlipCameraAndroid,
-                                        label = "Flip",
-                                        background = FrostedSurface,
-                                        iconTint = Color.White,
-                                        size = 54.dp,
-                                        onClick = actions::onSwitchCamera,
-                                    )
-                                }
-                            } else {
-                                val isSpeaker = state.selectedAudioDevice == CallIntegration.AudioDevice.SPEAKER_PHONE
-                                val speakerIcon = when (state.selectedAudioDevice) {
-                                    CallIntegration.AudioDevice.SPEAKER_PHONE -> Icons.AutoMirrored.Rounded.VolumeUp
-                                    CallIntegration.AudioDevice.BLUETOOTH -> Icons.Rounded.BluetoothAudio
-                                    CallIntegration.AudioDevice.WIRED_HEADSET -> Icons.Rounded.HeadsetMic
-                                    else -> Icons.AutoMirrored.Rounded.VolumeOff
-                                }
-                                val speakerLabel = when (state.selectedAudioDevice) {
-                                    CallIntegration.AudioDevice.SPEAKER_PHONE -> "Speaker"
-                                    CallIntegration.AudioDevice.BLUETOOTH -> "Bluetooth"
-                                    CallIntegration.AudioDevice.WIRED_HEADSET -> "Headset"
-                                    else -> "Speaker"
-                                }
-                                val speakerBg by animateColorAsState(
-                                    if (isSpeaker) FrostedSurfaceActive else FrostedSurface,
-                                    label = "spk_bg",
-                                )
-                                CallActionCircle(
-                                    icon = speakerIcon,
-                                    label = speakerLabel,
-                                    background = speakerBg,
-                                    iconTint = if (isSpeaker) Color(0xFF0E1621) else Color.White,
-                                    size = 54.dp,
-                                    onClick = actions::onToggleSpeaker,
-                                )
-                                if (state.canUpgradeToVideo) {
-                                    CallActionCircle(
-                                        icon = Icons.Rounded.Videocam,
-                                        label = "Video",
-                                        background = FrostedSurface,
-                                        iconTint = Color.White,
-                                        size = 54.dp,
-                                        onClick = actions::onUpgradeToVideo,
-                                    )
-                                }
                             }
-
-                            // Mute Mic
-                            val muted = !state.isMicEnabled
-                            val micBg by animateColorAsState(
-                                if (muted) FrostedSurfaceActive else FrostedSurface,
-                                label = "mic_bg",
+                        } else {
+                            val isSpeaker = state.selectedAudioDevice == CallIntegration.AudioDevice.SPEAKER_PHONE
+                            val speakerIcon = when (state.selectedAudioDevice) {
+                                CallIntegration.AudioDevice.SPEAKER_PHONE -> Icons.AutoMirrored.Rounded.VolumeUp
+                                CallIntegration.AudioDevice.BLUETOOTH -> Icons.Rounded.BluetoothAudio
+                                CallIntegration.AudioDevice.WIRED_HEADSET -> Icons.Rounded.HeadsetMic
+                                else -> Icons.AutoMirrored.Rounded.VolumeOff
+                            }
+                            val speakerLabel = when (state.selectedAudioDevice) {
+                                CallIntegration.AudioDevice.SPEAKER_PHONE -> "Speaker"
+                                CallIntegration.AudioDevice.BLUETOOTH -> "Bluetooth"
+                                CallIntegration.AudioDevice.WIRED_HEADSET -> "Headset"
+                                else -> "Speaker"
+                            }
+                            val speakerBg by animateColorAsState(
+                                if (isSpeaker) FrostedActiveWhite else FrostedInactiveGlass,
+                                label = "spk_bg",
                             )
                             CallActionCircle(
-                                icon = if (muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
-                                label = if (muted) "Unmute" else "Mute",
-                                background = micBg,
-                                iconTint = if (muted) Color(0xFF0E1621) else Color.White,
-                                size = 54.dp,
-                                onClick = actions::onToggleMic,
+                                icon = speakerIcon,
+                                label = speakerLabel,
+                                background = speakerBg,
+                                iconTint = if (isSpeaker) Color.Black else Color.White,
+                                size = 56.dp,
+                                onClick = actions::onToggleSpeaker,
                             )
-
-                            // Hang Up
-                            CallActionCircle(
-                                icon = Icons.Rounded.CallEnd,
-                                label = "End",
-                                background = CallRed,
-                                iconTint = Color.White,
-                                size = 60.dp,
-                                onClick = actions::onEndCall,
-                            )
+                            if (state.canUpgradeToVideo) {
+                                CallActionCircle(
+                                    icon = Icons.Rounded.Videocam,
+                                    label = "Video",
+                                    background = FrostedInactiveGlass,
+                                    iconTint = Color.White,
+                                    size = 56.dp,
+                                    onClick = actions::onUpgradeToVideo,
+                                )
+                            }
                         }
+
+                        val muted = !state.isMicEnabled
+                        val micBg by animateColorAsState(
+                            if (muted) FrostedActiveWhite else FrostedInactiveGlass,
+                            label = "mic_bg",
+                        )
+                        CallActionCircle(
+                            icon = if (muted) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                            label = if (muted) "Unmute" else "Mute",
+                            background = micBg,
+                            iconTint = if (muted) Color.Black else Color.White,
+                            size = 56.dp,
+                            onClick = actions::onToggleMic,
+                        )
+
+                        CallActionCircle(
+                            icon = Icons.Rounded.CallEnd,
+                            label = "End",
+                            background = BusyRed,
+                            iconTint = Color.White,
+                            size = 60.dp,
+                            onClick = actions::onEndCall,
+                        )
                     }
                 }
             }
@@ -605,11 +623,10 @@ fun CallOverlayScreen(
     if (showDialpad) {
         ModalBottomSheet(
             onDismissRequest = { showDialpad = false },
-            containerColor = Color(0xFF17212B),
+            containerColor = Color(0xFF141821),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
-            DtmfKeypadSheet(
-                onKeyPress = actions::onSendDtmf,
-            )
+            DtmfKeypadSheet(onKeyPress = actions::onSendDtmf)
         }
     }
 }
@@ -623,7 +640,7 @@ private fun PulsingAvatarHero(
     val infinite = rememberInfiniteTransition(label = "call_pulse")
     val pulseScale by infinite.animateFloat(
         initialValue = 1f,
-        targetValue = 1.42f,
+        targetValue = 1.44f,
         animationSpec = infiniteRepeatable(
             animation = tween(1600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
@@ -631,7 +648,7 @@ private fun PulsingAvatarHero(
         label = "pulse_scale",
     )
     val pulseAlpha by infinite.animateFloat(
-        initialValue = 0.36f,
+        initialValue = 0.34f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
             animation = tween(1600, easing = FastOutSlowInEasing),
@@ -641,18 +658,34 @@ private fun PulsingAvatarHero(
     )
 
     Box(
-        modifier = Modifier.size(168.dp),
+        modifier = Modifier.size(172.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Subtle ambient SnikketBlue glow matching iOS CallOverlayView voiceHero
+        Box(
+            modifier = Modifier
+                .size(164.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(SnikketBlue.copy(alpha = 0.24f), Color.Transparent),
+                    ),
+                ),
+        )
         if (isPulsing) {
             Box(
                 modifier = Modifier
                     .size(118.dp)
                     .scale(pulseScale)
                     .clip(CircleShape)
-                    .background(Color(0xFF64A9FF).copy(alpha = pulseAlpha)),
+                    .background(SnikketBlue.copy(alpha = pulseAlpha)),
             )
         }
+        Box(
+            modifier = Modifier
+                .size(140.dp)
+                .border(1.5.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+        )
         SnikketAvatar(
             name = name,
             seed = seed,
@@ -687,14 +720,14 @@ private fun CallActionCircle(
                     imageVector = icon,
                     contentDescription = label,
                     tint = iconTint,
-                    modifier = Modifier.size(size * 0.46f),
+                    modifier = Modifier.size(size * 0.45f),
                 )
             }
         }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.9f),
+            color = Color.White.copy(alpha = 0.85f),
         )
     }
 }
@@ -751,25 +784,22 @@ private fun DtmfKeypadSheet(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 row.forEach { digit ->
-                    Surface(
-                        shape = CircleShape,
-                        color = Color(0x28FFFFFF),
+                    Box(
                         modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
+                            .size(62.dp)
+                            .snikketGlassSurface(shape = CircleShape, forceDark = true)
                             .clickable {
                                 entered += digit
                                 onKeyPress(digit)
                             },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = digit,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White,
-                            )
-                        }
+                        Text(
+                            text = digit,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                        )
                     }
                 }
             }
@@ -785,7 +815,7 @@ private fun CallOverlayConnectedPreview() {
             state = CallUiState(
                 contactName = "Maya Lin",
                 contactHandle = "maya@chat.example.org",
-                avatarSeed = "maya",
+                avatarSeed = "maya@chat.example.org",
                 statusText = "Connected",
                 durationText = "02:14",
                 isPulsing = false,

@@ -33,7 +33,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +68,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.siacs.conversations.data.AppPreferencesStore
 import eu.siacs.conversations.data.ThemeMode
 import eu.siacs.conversations.ui.compose.components.SnikketAvatar
+import eu.siacs.conversations.ui.compose.theme.SnikketGroupedCard
+import eu.siacs.conversations.ui.compose.theme.SnikketPrimaryGlassButton
+import eu.siacs.conversations.ui.compose.theme.SnikketSecondaryGlassButton
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
 import kotlinx.coroutines.flow.StateFlow
 
@@ -104,6 +106,7 @@ object ImportBackupHost {
         stateFlow: StateFlow<ImportBackupUiState>,
         actions: ImportBackupActions,
     ) {
+        AppPreferencesStore.init(composeView.context)
         composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         composeView.setContent {
             val prefs by AppPreferencesStore.state.collectAsStateWithLifecycle()
@@ -113,7 +116,7 @@ object ImportBackupHost {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            SnikketTheme(darkTheme = isDark, dynamicColor = prefs.dynamicColors) {
+            SnikketTheme(darkTheme = isDark) {
                 val state by stateFlow.collectAsStateWithLifecycle()
                 ImportBackupScreen(state = state, actions = actions)
             }
@@ -242,12 +245,9 @@ fun ImportBackupScreen(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(28.dp))
-                        Button(
+                        SnikketPrimaryGlassButton(
                             onClick = actions::onPickBackupFile,
-                            shape = RoundedCornerShape(50),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.FolderOpen,
@@ -280,9 +280,8 @@ fun ImportBackupScreen(
                             )
                         }
                         items(state.files, key = { it.uri.toString() }) { file ->
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            SnikketGroupedCard(
+                                shape = RoundedCornerShape(18.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { actions.onSelectBackup(file) },
@@ -323,12 +322,9 @@ fun ImportBackupScreen(
                         }
                         item {
                             Spacer(Modifier.height(10.dp))
-                            FilledTonalButton(
+                            SnikketSecondaryGlassButton(
                                 onClick = actions::onPickBackupFile,
-                                shape = RoundedCornerShape(50),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.FolderOpen,
@@ -336,7 +332,7 @@ fun ImportBackupScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text("Choose Another Backup File")
+                                Text("Choose Another Backup File", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }

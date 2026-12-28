@@ -18,12 +18,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -47,20 +54,14 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -84,11 +86,20 @@ import eu.siacs.conversations.data.ChatListItemUi
 import eu.siacs.conversations.data.DeliveryStatus
 import eu.siacs.conversations.data.MessageUi
 import eu.siacs.conversations.data.ReactionGroupUi
-import eu.siacs.conversations.ui.compose.components.SnikketAvatar
+import eu.siacs.conversations.ui.compose.theme.SnikketBlue
+import eu.siacs.conversations.ui.compose.theme.SnikketChatWallpaper
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassCard
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassDropdownMenu
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassIconButton
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassMenuDivider
+import eu.siacs.conversations.ui.compose.theme.SnikketGlassMenuItem
 import eu.siacs.conversations.ui.compose.theme.SnikketTheme
 import eu.siacs.conversations.ui.compose.theme.SnikketThemeDefaults
+import eu.siacs.conversations.ui.compose.theme.rememberSnikketGlassBackdropState
+import eu.siacs.conversations.ui.compose.theme.snikketGlassBackdropSource
+import eu.siacs.conversations.ui.compose.theme.snikketGlassSurface
 
-private val QuickReactions = listOf("❤️", "👍", "👎", "😂", "😮", "😢", "🔥")
+private val QuickReactions = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
 
 @Composable
 fun ChatScreen(
@@ -220,11 +231,16 @@ fun ChatScreenContent(
     val chatColors = SnikketThemeDefaults.chatColors
     val chat = state.chat
     val listState = rememberLazyListState()
+    val chatBackdrop = rememberSnikketGlassBackdropState()
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var selectedMessage by remember { mutableStateOf<MessageUi?>(null) }
 
-    // Reverse messages for bottom-anchored Telegram timeline
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottomInset = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
+    val hasBanner = state.replyingTo != null || state.editingMessage != null
+    val composerClearance = bottomInset + if (hasBanner) 136.dp else 78.dp
+
     val reversedMessages = remember(state.messages) { state.messages.asReversed() }
 
     LaunchedEffect(state.messages.size) {
@@ -233,226 +249,320 @@ fun ChatScreenContent(
         }
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = chatColors.chatBackground,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                title = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(onClick = onOpenDetails)
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SnikketAvatar(
-                            name = chat?.title ?: "Chat",
-                            seed = chat?.avatarSeed ?: state.conversationUuid,
-                            size = 40.dp,
-                            isGroup = chat?.isGroup == true,
-                            isOnline = chat?.isOnline == true,
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = chat?.title ?: "Conversation",
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val subtitle = when {
-                                chat?.isTyping == true -> "typing…"
-                                chat?.isGroup == true -> "Group chat"
-                                chat?.isOnline == true -> "online"
-                                else -> "Encrypted chat"
-                            }
-                            Text(
-                                text = subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (chat?.isTyping == true || chat?.isOnline == true) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    if (chat?.isGroup != true) {
-                        IconButton(onClick = onAudioCall) {
-                            Icon(Icons.Rounded.Call, contentDescription = "Voice call")
-                        }
-                        IconButton(onClick = onVideoCall) {
-                            Icon(Icons.Rounded.Videocam, contentDescription = "Video call")
-                        }
-                    }
-                    Box {
-                        IconButton(onClick = { showOverflowMenu = true }) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
-                        }
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Search") },
-                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onOpenSearch()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(if (chat?.isMuted == true) "Unmute" else "Mute") },
-                                leadingIcon = {
-                                    Icon(
-                                        if (chat?.isMuted == true) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onToggleMute()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Shared media & info") },
-                                leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onOpenDetails()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Clear history") },
-                                leadingIcon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onClearHistory()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Archive chat") },
-                                leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null) },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    onArchiveChat()
-                                },
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            ChatComposerBar(
-                text = state.composerText,
-                replyingTo = state.replyingTo,
-                editingMessage = state.editingMessage,
-                isRecordingVoice = state.isRecordingVoice,
-                recordingSeconds = state.recordingSeconds,
-                onTextChange = onComposerTextChanged,
-                onClearReplyOrEdit = onClearReplyOrEdit,
-                onAttachClick = { showAttachmentSheet = true },
-                onSendClick = onSendMessage,
-                onStartVoiceRecord = onStartVoiceRecord,
-                onStopAndSendVoice = onStopAndSendVoice,
-                onCancelVoice = onCancelVoice,
-            )
-        },
-    ) { innerPadding ->
-        if (reversedMessages.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    tonalElevation = 1.dp,
+    Box(modifier = modifier.fillMaxSize()) {
+        // Live backdrop source: lush pastel/aurora wallpaper + scrolling messages
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .snikketGlassBackdropSource(chatBackdrop),
+        ) {
+            SnikketChatWallpaper()
+
+            if (reversedMessages.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = statusTop + 72.dp,
+                            bottom = composerClearance,
+                            start = 32.dp,
+                            end = 32.dp,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                    SnikketGlassCard(
+                        shape = RoundedCornerShape(24.dp),
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lock,
-                            contentDescription = null,
-                            tint = chatColors.encryptionSubtle,
-                            modifier = Modifier.size(26.dp),
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Say hello!",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Messages in this chat are end-to-end encrypted automatically.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = chatColors.encryptionSubtle,
+                                modifier = Modifier.size(26.dp),
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Say hello!",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Messages in this chat are end-to-end encrypted automatically.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    reverseLayout = true,
+                    contentPadding = PaddingValues(
+                        top = statusTop + 74.dp,
+                        bottom = composerClearance,
+                    ),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    itemsIndexed(
+                        items = reversedMessages,
+                        key = { _, item -> item.uuid },
+                    ) { index, message ->
+                        val olderMessage = reversedMessages.getOrNull(index + 1)
+                        val showDateHeader = olderMessage == null || olderMessage.dateLabel != message.dateLabel
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateItem(),
+                        ) {
+                            if (showDateHeader) {
+                                DateHeaderPill(label = message.dateLabel)
+                            }
+                            val isPlaying = state.playingAudioUuid == message.uuid
+                            MessageBubbleItem(
+                                message = message,
+                                isGroup = chat?.isGroup == true,
+                                isPlayingAudio = isPlaying,
+                                audioPositionMs = if (isPlaying) state.playingAudioPositionMs else 0L,
+                                audioDurationOverrideMs = if (isPlaying) state.playingAudioDurationMs else 0L,
+                                onReply = { onReply(message) },
+                                onLongPress = { selectedMessage = message },
+                                onToggleReaction = { emoji -> onToggleReaction(message.uuid, emoji) },
+                                onMediaClick = onMediaClick,
+                                onAudioToggle = { onToggleAudio(message) },
+                                onRetryFailed = { onRetryMessage(message.uuid) },
+                            )
+                        }
                     }
                 }
             }
-        } else {
-            LazyColumn(
-                state = listState,
-                reverseLayout = true,
-                contentPadding = PaddingValues(vertical = 10.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-            ) {
-                itemsIndexed(
-                    items = reversedMessages,
-                    key = { _, item -> item.uuid },
-                ) { index, message ->
-                    val olderMessage = reversedMessages.getOrNull(index + 1)
-                    val showDateHeader = olderMessage == null || olderMessage.dateLabel != message.dateLabel
+        }
 
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        if (showDateHeader) {
-                            DateHeaderPill(label = message.dateLabel)
-                        }
-                        val isPlaying = state.playingAudioUuid == message.uuid
-                        MessageBubbleItem(
-                            message = message,
-                            isGroup = chat?.isGroup == true,
-                            isPlayingAudio = isPlaying,
-                            audioPositionMs = if (isPlaying) state.playingAudioPositionMs else 0L,
-                            audioDurationOverrideMs = if (isPlaying) state.playingAudioDurationMs else 0L,
-                            onReply = { onReply(message) },
-                            onLongPress = { selectedMessage = message },
-                            onToggleReaction = { emoji -> onToggleReaction(message.uuid, emoji) },
-                            onMediaClick = onMediaClick,
-                            onAudioToggle = { onToggleAudio(message) },
-                            onRetryFailed = { onRetryMessage(message.uuid) },
+        // Detached Floating Frosted Glass Top Bar — Row layout guarantees zero overlap on any screen width
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // Left: Floating circular glass Back button
+            SnikketGlassIconButton(
+                onClick = onBack,
+                size = 42.dp,
+                backdropState = chatBackdrop,
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            // Center: Flexible slot holding the frosted glass Contact + Status Pill (never overlaps right actions)
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 96.dp)
+                        .snikketGlassSurface(
+                            shape = CircleShape,
+                            backdropState = chatBackdrop,
+                            blurRadius = 20.dp,
+                            shadowElevation = 3.dp,
+                        )
+                        .clickable(onClick = onOpenDetails)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = chat?.title ?: "Conversation",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val subtitle = when {
+                        chat?.isTyping == true -> "typing…"
+                        chat?.isGroup == true -> "Group"
+                        chat?.isOnline == true -> "online"
+                        else -> "encrypted"
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (chat?.isTyping == true || chat?.isOnline == true) {
+                            chatColors.headerAccentText
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            // Right: Floating Flat Frosted Glass Action Pill (Calls + Menu)
+            if (chat?.isGroup == true) {
+                SnikketGlassIconButton(
+                    onClick = { showOverflowMenu = true },
+                    size = 42.dp,
+                    backdropState = chatBackdrop,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "More options",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .snikketGlassSurface(
+                            shape = CircleShape,
+                            backdropState = chatBackdrop,
+                            blurRadius = 20.dp,
+                            shadowElevation = 3.dp,
+                        )
+                        .padding(horizontal = 3.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onAudioCall),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = "Voice call",
+                            tint = chatColors.headerAccentText,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onVideoCall),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Videocam,
+                            contentDescription = "Video call",
+                            tint = chatColors.headerAccentText,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable { showOverflowMenu = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = "More options",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
         }
+
+        // Detached Floating Liquid Glass Capsule Composer
+        ChatComposerBar(
+            text = state.composerText,
+            replyingTo = state.replyingTo,
+            editingMessage = state.editingMessage,
+            isRecordingVoice = state.isRecordingVoice,
+            recordingSeconds = state.recordingSeconds,
+            backdropState = chatBackdrop,
+            onTextChange = onComposerTextChanged,
+            onClearReplyOrEdit = onClearReplyOrEdit,
+            onAttachClick = { showAttachmentSheet = true },
+            onSendClick = onSendMessage,
+            onStartVoiceRecord = onStartVoiceRecord,
+            onStopAndSendVoice = onStopAndSendVoice,
+            onCancelVoice = onCancelVoice,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        // Modern Frosted Glass Overflow Menu with live GPU backdrop blur
+        SnikketGlassDropdownMenu(
+            expanded = showOverflowMenu,
+            onDismissRequest = { showOverflowMenu = false },
+            backdropState = chatBackdrop,
+        ) {
+            SnikketGlassMenuItem(
+                text = "Search",
+                icon = Icons.Rounded.Search,
+                onClick = {
+                    showOverflowMenu = false
+                    onOpenSearch()
+                },
+            )
+            SnikketGlassMenuItem(
+                text = if (chat?.isMuted == true) "Unmute" else "Mute",
+                icon = if (chat?.isMuted == true) {
+                    Icons.AutoMirrored.Rounded.VolumeUp
+                } else {
+                    Icons.AutoMirrored.Rounded.VolumeOff
+                },
+                onClick = {
+                    showOverflowMenu = false
+                    onToggleMute()
+                },
+            )
+            SnikketGlassMenuItem(
+                text = "Profile & shared media",
+                icon = Icons.Rounded.PhotoLibrary,
+                onClick = {
+                    showOverflowMenu = false
+                    onOpenDetails()
+                },
+            )
+            SnikketGlassMenuDivider()
+            SnikketGlassMenuItem(
+                text = "Archive chat",
+                icon = Icons.Rounded.Archive,
+                onClick = {
+                    showOverflowMenu = false
+                    onArchiveChat()
+                },
+            )
+            SnikketGlassMenuItem(
+                text = "Clear history",
+                icon = Icons.Rounded.DeleteSweep,
+                isDestructive = true,
+                onClick = {
+                    showOverflowMenu = false
+                    onClearHistory()
+                },
+            )
+        }
     }
 
-    // Modern Telegram-style Attachment Sheet
     if (showAttachmentSheet) {
-        ModalBottomSheet(onDismissRequest = { showAttachmentSheet = false }) {
+        ModalBottomSheet(
+            onDismissRequest = { showAttachmentSheet = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -470,8 +580,8 @@ fun ChatScreenContent(
                 ) {
                     AttachmentOptionButton(
                         icon = Icons.Rounded.Image,
-                        label = "Gallery",
-                        tint = Color(0xFF3B82F6),
+                        label = "Photo or Video",
+                        tint = SnikketBlue,
                         onClick = {
                             showAttachmentSheet = false
                             onPickPhoto()
@@ -480,7 +590,7 @@ fun ChatScreenContent(
                     AttachmentOptionButton(
                         icon = Icons.Rounded.Folder,
                         label = "File",
-                        tint = Color(0xFF8B5CF6),
+                        tint = Color(0xFF9E5CEB),
                         onClick = {
                             showAttachmentSheet = false
                             onPickFile()
@@ -491,42 +601,45 @@ fun ChatScreenContent(
         }
     }
 
-    // Long-press Message Quick Reaction + Action Sheet
     selectedMessage?.let { msg ->
-        ModalBottomSheet(onDismissRequest = { selectedMessage = null }) {
+        ModalBottomSheet(
+            onDismissRequest = { selectedMessage = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 24.dp),
             ) {
-                // Quick Emoji Reaction Strip
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     QuickReactions.forEach { emoji ->
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        Box(
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
+                                .size(46.dp)
+                                .snikketGlassSurface(shape = CircleShape, shadowElevation = 0.dp)
                                 .clickable {
                                     onToggleReaction(msg.uuid, emoji)
                                     selectedMessage = null
                                 },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(text = emoji, fontSize = 22.sp)
-                            }
+                            Text(text = emoji, fontSize = 22.sp)
                         }
                     }
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
                 if (msg.deliveryStatus == DeliveryStatus.FAILED) {
                     ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         headlineContent = { Text("Retry sending") },
                         leadingContent = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
                         modifier = Modifier.clickable {
@@ -536,6 +649,7 @@ fun ChatScreenContent(
                     )
                 }
                 ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text("Reply") },
                     leadingContent = { Icon(Icons.AutoMirrored.Rounded.Reply, contentDescription = null) },
                     modifier = Modifier.clickable {
@@ -545,6 +659,7 @@ fun ChatScreenContent(
                 )
                 if (msg.body.isNotBlank()) {
                     ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         headlineContent = { Text("Copy text") },
                         leadingContent = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
                         modifier = Modifier.clickable {
@@ -555,6 +670,7 @@ fun ChatScreenContent(
                 }
                 if (msg.isOutgoing && !msg.isImage && !msg.isVideo && !msg.isAudio) {
                     ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         headlineContent = { Text("Edit message") },
                         leadingContent = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                         modifier = Modifier.clickable {
@@ -578,7 +694,7 @@ private fun AttachmentOptionButton(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
@@ -586,7 +702,7 @@ private fun AttachmentOptionButton(
             modifier = Modifier
                 .size(58.dp)
                 .clip(CircleShape)
-                .background(tint.copy(alpha = 0.16f)),
+                .background(tint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -607,8 +723,8 @@ private fun AttachmentOptionButton(
 
 @Preview(showBackground = true)
 @Composable
-private fun ChatScreenPreviewDark() {
-    SnikketTheme(darkTheme = true) {
+private fun ChatScreenPreviewLight() {
+    SnikketTheme(darkTheme = false) {
         ChatScreenContent(
             state = ChatScreenUiState(
                 conversationUuid = "c1",
@@ -632,17 +748,17 @@ private fun ChatScreenPreviewDark() {
                     isEncrypted = true,
                     accountJid = "alex@chat.example.org",
                     contactJid = "maya@chat.example.org",
-                    avatarSeed = "maya",
+                    avatarSeed = "maya@chat.example.org",
                 ),
                 messages = listOf(
                     MessageUi(
                         uuid = "m1",
-                        body = "Hey! Just got the new Snikket update set up on chat.example.org.",
+                        body = "Haha, deal! I'll keep a few just for you!",
                         senderName = "Maya Lin",
                         senderJid = "maya@chat.example.org",
                         isOutgoing = false,
                         timestamp = 1L,
-                        formattedTime = "14:20",
+                        formattedTime = "11:42",
                         dateLabel = "Today",
                         deliveryStatus = DeliveryStatus.RECEIVED,
                         isEdited = false,
@@ -667,12 +783,12 @@ private fun ChatScreenPreviewDark() {
                     ),
                     MessageUi(
                         uuid = "m2",
-                        body = "Super smooth right?! And encryption just works automatically.",
+                        body = "You're the best!",
                         senderName = "You",
                         senderJid = null,
                         isOutgoing = true,
                         timestamp = 2L,
-                        formattedTime = "14:21",
+                        formattedTime = "11:43",
                         dateLabel = "Today",
                         deliveryStatus = DeliveryStatus.READ,
                         isEdited = false,
@@ -688,8 +804,8 @@ private fun ChatScreenPreviewDark() {
                         filePath = null,
                         fileSize = 0L,
                         audioDurationMs = 0L,
-                        quotedAuthor = "Maya Lin",
-                        quotedBody = "Hey! Just got the new Snikket update set up.",
+                        quotedAuthor = null,
+                        quotedBody = null,
                         reactions = emptyList(),
                         groupedWithPrev = false,
                         groupedWithNext = false,
