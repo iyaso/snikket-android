@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Application;
 import android.content.Context;
 import android.util.Log;
+import androidx.preference.PreferenceManager;
 import com.google.common.base.Stopwatch;
 import com.google.common.base.Supplier;
 import com.google.common.base.Suppliers;
@@ -48,9 +49,22 @@ public class Conversations extends Application {
         installSecurityProvider();
         CONTEXT = this.getApplicationContext();
         eu.siacs.conversations.data.AppPreferencesStore.INSTANCE.init(getApplicationContext());
+        applyRelayDefaultMigration();
         EmojiInitializationService.execute(getApplicationContext());
         ExceptionHelper.init(getApplicationContext());
         SettingsUtils.applyThemeSettings(this);
+    }
+
+    private void applyRelayDefaultMigration() {
+        final var preferences = PreferenceManager.getDefaultSharedPreferences(this);
+        final var migrationKey = "use_relays_default_v311";
+        if (!preferences.getBoolean(migrationKey, false)) {
+            preferences
+                    .edit()
+                    .putBoolean(AppSettings.USE_RELAYS, true)
+                    .putBoolean(migrationKey, true)
+                    .apply();
+        }
     }
 
     private static void installSecurityProvider() {
